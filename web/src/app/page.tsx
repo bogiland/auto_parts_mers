@@ -8,6 +8,7 @@ import { CategoryTabs } from "@/components/home/CategoryTabs";
 import { HomeCarPicker } from "@/components/home/HomeCarPicker";
 import { ProductRail } from "@/components/product/ProductRail";
 import { SectionHeader } from "@/components/ui/section-header";
+import { latestProducts } from "@/lib/catalog-sql";
 import { getLiveHomepage, ownCategoryGroups } from "@/lib/live-catalog";
 import { showroomVehicles } from "@/lib/vehicles-db";
 
@@ -22,12 +23,11 @@ export const dynamic = "force-dynamic";
  */
 export default async function HomePage() {
   // Блок категорий строится из того же справочника, что меню и фильтры каталога.
-  const [homepage, makes, ownGroups] = await Promise.all([getLiveHomepage(), showroomVehicles(), ownCategoryGroups()]);
+  // П10: две подборки по 12 деталей — двумя запросами с LIMIT, без чтения всего склада.
+  const [homepage, makes, ownGroups, fresh, consumables] = await Promise.all([getLiveHomepage(), showroomVehicles(), ownCategoryGroups(), latestProducts({ condition: "used", limit: 12 }), latestProducts({ condition: "new", limit: 12 })]);
   // Подбор строится от того же справочника машин, что меню и каталог.
   const pickerMakes = makes.map((make) => ({ slug: make.slug, name: make.name, inStock: make.inStock, models: make.models.map((model) => ({ slug: model.slug, name: model.name, inStock: model.inStock, generations: model.generations.map(({ slug, name, inStock }) => ({ slug, name, inStock })) })) }));
   // Свежие поступления — б/у детали со склада, новые первыми. Расходники — новые детали. Пересечений нет.
-  const fresh = (homepage.liveProducts ?? []).filter((product) => (product.stock ?? 0) > 0 && product.conditionId !== "new").slice(0, 12);
-  const consumables = (homepage.liveProducts ?? []).filter((product) => (product.stock ?? 0) > 0 && product.conditionId === "new").slice(0, 12);
   return <>
     <SiteHeader hours={homepage.hours} phone={homepage.phone} />
     <main className="container-site section-stack">

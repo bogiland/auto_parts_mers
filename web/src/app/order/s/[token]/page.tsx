@@ -14,6 +14,6 @@ export default async function Page({ params }: { params: Promise<{ token: string
   if (!/^[a-f0-9-]{36}$/i.test(token)) notFound();
   const order = (await getOrderByToken(token));
   if (!order) notFound();
-  const homepage = await getLiveHomepage({ includeInventory: false });
+  const homepage = await getLiveHomepage();
   return <><SiteHeader hours={homepage.hours} phone={homepage.phone} /><OrderStatus order={order} /><SiteFooter /></>;
 }

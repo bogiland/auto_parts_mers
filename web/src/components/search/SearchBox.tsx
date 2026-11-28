@@ -51,6 +51,9 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
   const placeholder = mobile ? "Поиск по коду или названию" : "Поиск по коду детали, модели или категории";
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [isOpen, setIsOpen] = useState(false);
+  // П10: подсказки — только когда человек сам взялся за поле. Раньше на странице поиска запрос
+  // из адреса сразу уходил в /api/search/suggest — по разу на каждую копию поля (до трёх запросов).
+  const [engaged, setEngaged] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestionResponse | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -75,7 +78,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
 
   useEffect(() => {
     const normalized = normalizeQuery(query);
-    if (normalized.length < 2 || cacheRef.current.has(normalized)) return;
+    if (!engaged || normalized.length < 2 || cacheRef.current.has(normalized)) return;
 
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
@@ -100,7 +103,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
       controller.abort();
       window.clearTimeout(timeout);
     };
-  }, [query]);
+  }, [engaged, query]);
 
   function close() {
     setIsOpen(false);
@@ -116,6 +119,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
   function changeQuery(value: string) {
     const normalized = normalizeQuery(value);
     const cached = cacheRef.current.get(normalized) ?? null;
+    setEngaged(true);
     setQuery(value);
     setSuggestions(cached);
     setIsOpen(normalized.length >= 2);
@@ -166,7 +170,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
           className={`${mobile ? "header-mobile-search" : "h-control"} min-w-0 flex-1 rounded-l-ui border-2 border-r-0 border-accent bg-white pl-3.5 pr-11 text-body text-ink outline-none placeholder:text-ink-3 focus:border-accent`}
           id={inputId}
           onChange={(event) => changeQuery(event.target.value)}
-          onFocus={() => { if (normalizeQuery(query).length >= 2) setIsOpen(true); }}
+          onFocus={() => { setEngaged(true); if (normalizeQuery(query).length >= 2) setIsOpen(true); }}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
           role="combobox"

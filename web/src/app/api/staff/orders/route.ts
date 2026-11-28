@@ -4,7 +4,7 @@ import { cookieName, sameOrigin } from "@/lib/staff-auth";
 import { revealPhone, session } from "@/lib/staff-db";
 import {
   buildReceipt, changeStatus, clientByPhone, createCallOrder, createReturn, messageTemplates, orderDetail,
-  returnsOfOrder, revokeReceipt, searchParts, setAgainstAdvice, setDeliveryCost, setDeliveryMethod, setFiscalNumber,
+  returnsOfOrder, revokeReceipt, searchOrderRows, searchParts, setAgainstAdvice, setDeliveryCost, setDeliveryMethod, setFiscalNumber,
   setIssuePhotos, setOrderNotes, setPaymentMethod,
 } from "@/lib/orders-db";
 import { getSettings } from "@/lib/checkout-db";
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
       case "create-call-order": return json({ ok: true, ...(await createCallOrder(actor, body)) });
       case "client-lookup": return json({ ok: true, client: (await clientByPhone(String(body.phone ?? ""))) });
       case "search-parts": return json({ ok: true, parts: (await searchParts(String(body.query ?? ""))) });
+      case "search-orders": return json({ ok: true, rows: (await searchOrderRows(String(body.query ?? ""))) });
       case "order-message": {
         const order = (await orderDetail(id()));
         if (!order) throw new Error("Заказ не найден.");

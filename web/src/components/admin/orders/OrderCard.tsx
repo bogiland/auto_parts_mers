@@ -184,7 +184,7 @@ export function OrderCard({ id, statusLabels, deliveryMethods, paymentMethods, v
         <p className="admin-muted">Снимок детали в момент выдачи защищает и покупателя, и магазин при разборе возврата.</p>
         {order.issuePhotos.length > 0 && <div className="admin-gallery-grid">{order.issuePhotos.map((photo) => <figure className="admin-gallery-item" key={photo.src}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img alt="" src={photo.src} />
+          <img alt="" decoding="async" height={160} loading="lazy" src={photo.src} width={160} />
         </figure>)}</div>}
         <ImagePicker label="Добавить фото выдачи" onChange={async (next) => { const src = Object.values(next)[0]; if (src) void (await run({ action: "issue-photos", photos: [...order.issuePhotos.map((photo) => ({ src: photo.src, closeup: photo.closeup })), { src, closeup: false }] }, "Фото добавлено")); }} presets={["part"]} value={{}} />
       </div>

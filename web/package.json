@@ -25,7 +25,8 @@
     "telegram:setup": "node scripts/telegram-setup.mjs",
     "seed:attributes": "node scripts/seed-attributes.mjs",
     "fill:starters": "node scripts/fill-starters.mjs",
-    "migrate:rub": "node scripts/migrate-currency-rub.mjs"
+    "migrate:rub": "node scripts/migrate-currency-rub.mjs",
+    "seed:site": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-site.mjs"
   },
   "dependencies": {
     "@types/pg": "^8.23.1",

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { many, one, run } from "@/lib/db";
+import { shared } from "@/lib/shared-cache";
 import { audit, type Staff } from "@/lib/staff-db";
 import type { AttrTemplate } from "@/lib/attributes";
 
@@ -17,7 +18,7 @@ function toTemplate(row: Row): AttrTemplate {
 
 /** Весь шаблон целиком: он маленький (десятки строк), форма и витрина фильтруют его сами. */
 export async function listAttrTemplates(): Promise<AttrTemplate[]> {
-  return (await many<Row>("SELECT * FROM ref_attr_templates ORDER BY sort_order, label_ru")).map(toTemplate);
+  return shared("attrTemplates", async () => (await many<Row>("SELECT * FROM ref_attr_templates ORDER BY sort_order, label_ru")).map(toTemplate));
 }
 
 /** Категория и все её родители, от самой узкой к основной. */

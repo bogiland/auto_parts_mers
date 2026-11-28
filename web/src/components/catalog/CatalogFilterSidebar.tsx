@@ -3,7 +3,7 @@
 // Клиентский компонент: форма пересчитывает «Показать N» на лету, пока человек ставит галочки.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import type { AttrFacet, BrandFacet, CatalogFilters, SearchParamsRecord } from "@/lib/catalog-listing";
 import type { Category } from "@/domain/catalog";
@@ -54,7 +54,9 @@ export function CatalogFilterForm({ action, attrFacets = [], baseParams, brands,
   const [counting, setCounting] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => { setCount(total); }, [total]);
+  // Новый итог с сервера (сменились фильтры) сбрасывает счётчик — во время отрисовки, без эффекта.
+  const [seenTotal, setSeenTotal] = useState(total);
+  if (seenTotal !== total) { setSeenTotal(total); setCount(total); }
 
   function recount() {
     if (!form.current) return;

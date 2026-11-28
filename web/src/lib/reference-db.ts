@@ -4,10 +4,10 @@ import { notDemo } from "@/lib/demo";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ensureSeeded } from "@/lib/checkout-db";
 import { encodeImage } from "@/lib/images";
 import { audit, type Staff } from "@/lib/staff-db";
 import { inTx, many, one, run, tx } from "@/lib/db";
+import { shared } from "@/lib/shared-cache";
 
 type Row = Record<string, unknown>;
 
@@ -39,8 +39,12 @@ async function partCounts() {
   return counts;
 }
 
+/** Дерево категорий со счётчиками деталей — общее для витрины и админки, кэш по версии витрины (П10). */
 export async function categoryTree(): Promise<CategoryNode[]> {
-  await ensureSeeded();
+  return shared("categoryTree", loadCategoryTree);
+}
+
+async function loadCategoryTree(): Promise<CategoryNode[]> {
   const rows = await many("SELECT * FROM ref_categories ORDER BY sort_order, name_ru");
   const counts = await partCounts();
   const build = (parentId: string | null, depth: number): CategoryNode[] =>
@@ -181,7 +185,6 @@ export type PartType = { id: string; nameRu: string; nameRo: string; categoryId:
   consumable: boolean };
 
 export async function listPartTypes(): Promise<PartType[]> {
-  await ensureSeeded();
   const rows = await many("SELECT * FROM ref_part_types ORDER BY sort_order, name_ru");
   return rows.map((row) => ({
     id: String(row.id), nameRu: String(row.name_ru), nameRo: String(row.name_ro),
@@ -252,7 +255,6 @@ export type VehicleModel = { id: string; name: string; parts: number; generation
 export type VehicleMake = { id: string; name: string; logo: string; parts: number; models: VehicleModel[] };
 
 export async function vehicleTree(): Promise<VehicleMake[]> {
-  await ensureSeeded();
   const perModel = new Map<string, number>();
   for (const row of await many("SELECT model_id, COUNT(*) AS count FROM catalog_products WHERE model_id IS NOT NULL GROUP BY model_id")) {
     perModel.set(String(row.model_id), Number(row.count));
@@ -365,7 +367,6 @@ export async function deleteVehicle(actor: Staff, level: "make" | "model" | "gen
 export type PartBrand = { id: string; name: string; logo: string; description: string };
 
 export async function listBrands(): Promise<PartBrand[]> {
-  await ensureSeeded();
   const rows = await many("SELECT * FROM ref_brands ORDER BY sort_order, name");
   return rows.map((row) => ({ id: String(row.id), name: String(row.name), logo: String(row.logo), description: String(row.description) }));
 }
@@ -451,7 +452,6 @@ export type CategoryLookup = { status: "ok" | "hidden"; id: string; slug: string
 
 export async function findPublicCategory(slug: string): Promise<CategoryLookup> {
   if (!slug) return null;
-  await ensureSeeded();
   const row = await one("SELECT id, slug, name_ru, intro, seo_title, seo_description, visible FROM ref_categories WHERE slug = $1", [slug]);
   if (row) {
     return {

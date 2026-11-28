@@ -9,22 +9,31 @@ import type { CheckoutSettings, OrderResult } from "@/lib/checkout-db";
 import { OrderReceipt } from "./OrderReceipt";
 import { formatRub } from "@/lib/money";
 
-type CatalogItem = { id: string; name: string; priceMdl: number | null; priceRub: number | null; stock: number; priceMode: string; returnRestricted: boolean };
+export type CheckoutAccount = { customer: { name: string; surname: string; phone: string }; addresses: { street: string; city: string; isDefault: boolean }[] } | null;
+export type CatalogItem = { id: string; name: string; priceMdl: number | null; priceRub: number | null; stock: number; priceMode: string; returnRestricted: boolean };
 type Field = "name" | "phone" | "contactMethod" | "deliveryMethod" | "address" | "paymentMethod" | "comment" | "agreed" | "restrictedAgreed" | "items" | "submit";
 const money = formatRub;
 const itemWord = (count: number) => count % 10 === 1 && count % 100 !== 11 ? "товар" : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? "товара" : "товаров";
 
-export function CheckoutPage() {
+/**
+ * П10: настройки, детали корзины и данные вошедшего покупателя приходят с сервера в первом же ответе.
+ * Раньше страница после загрузки запрашивала /api/checkout/settings, весь каталог и /api/account/me
+ * и до ответа показывала заглушку. Дозапрос остался только для деталей, которых сервер не знал
+ * (корзина собрана до появления копии в куке).
+ */
+export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }: { initialSettings: CheckoutSettings; initialCatalog: CatalogItem[]; initialAccount: CheckoutAccount }) {
   const cart = useCart();
-  const [settings, setSettings] = useState<CheckoutSettings | null>(null);
-  const [catalog, setCatalog] = useState<CatalogItem[] | null>(null);
+  const settings = initialSettings;
+  const [catalog, setCatalog] = useState<CatalogItem[]>(initialCatalog);
+  const [checkedMissing, setCheckedMissing] = useState("");
   const [loadError, setLoadError] = useState(false);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const preferredAddress = initialAccount?.addresses.find((item) => item.isDefault) ?? initialAccount?.addresses[0];
+  const [name, setName] = useState(initialAccount ? [initialAccount.customer.name, initialAccount.customer.surname].filter(Boolean).join(" ") : "");
+  const [phone, setPhone] = useState(initialAccount?.customer.phone ?? "");
   const [phoneValid, setPhoneValid] = useState(false);
   const [contactMethod, setContactMethod] = useState("call");
   const [deliveryMethod, setDeliveryMethod] = useState("pickup");
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(preferredAddress ? `${preferredAddress.city}, ${preferredAddress.street}` : "");
   const [paymentMethod, setPaymentMethod] = useState("receipt");
   const [comment, setComment] = useState("");
   const agreed = true;
@@ -33,32 +42,21 @@ export function CheckoutPage() {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [pending, setPending] = useState(false);
   const [order, setOrder] = useState<OrderResult | null>(null);
-  const [account, setAccount] = useState<{ name: string; surname: string; phone: string } | null>(null);
+  const account = initialAccount?.customer ?? null;
   const pendingRef = useRef(false);
 
+  // Детали, которых не было в куке корзины, дозапрашиваются по ID — только они, а не весь каталог.
+  const missing = cart.loaded ? cart.items.map((item) => item.id).filter((id) => !catalog.some((product) => product.id === id)).join(",") : "";
+  const resolving = Boolean(missing) && missing !== checkedMissing;
   useEffect(() => {
-    Promise.all([fetch("/api/checkout/settings", { cache: "no-store" }), fetch("/api/checkout/catalog", { cache: "no-store" })])
-      .then(async ([settingsResponse, catalogResponse]) => {
-        if (!settingsResponse.ok || !catalogResponse.ok) throw new Error("load");
-        setSettings(await settingsResponse.json() as CheckoutSettings);
-        setCatalog(await catalogResponse.json() as CatalogItem[]);
-      }).catch(() => setLoadError(true));
-  }, []);
-
-  // Вошедшему покупателю не нужно вводить имя, телефон и адрес заново.
-  useEffect(() => {
-    fetch("/api/account/me", { cache: "no-store" })
-      .then(async (response) => (response.ok ? response.json() : null))
-      .then((data: { customer: { name: string; surname: string; phone: string } | null; addresses?: { street: string; city: string; isDefault: boolean }[] } | null) => {
-        if (!data?.customer) return;
-        setAccount(data.customer);
-        setName((current) => current || [data.customer!.name, data.customer!.surname].filter(Boolean).join(" "));
-        setPhone((current) => current || data.customer!.phone);
-        const preferred = data.addresses?.find((item) => item.isDefault) ?? data.addresses?.[0];
-        if (preferred) setAddress((current) => current || `${preferred.city}, ${preferred.street}`);
-      })
-      .catch(() => { /* кабинет не обязателен: заказ оформляется и без входа */ });
-  }, []);
+    if (!missing) return;
+    let live = true;
+    fetch(`/api/checkout/catalog?ids=${encodeURIComponent(missing)}`, { cache: "no-store" })
+      .then(async (response) => { if (!response.ok) throw new Error("load"); return response.json() as Promise<CatalogItem[]>; })
+      .then((items) => { if (!live) return; setCatalog((current) => [...current.filter((product) => !items.some((item) => item.id === product.id)), ...items]); setCheckedMissing(missing); })
+      .catch(() => { if (live) setLoadError(true); });
+    return () => { live = false; };
+  }, [missing]);
 
   // Ошибка исчезает, как только поле исправлено: показываем только ошибки полей, которые всё ещё не заполнены.
   // Считается при отрисовке, без эффекта, — отдельный setState в эффекте давал лишнюю перерисовку.
@@ -129,7 +127,7 @@ export function CheckoutPage() {
 
   return <main className="container-site min-h-screen bg-surface-2 py-6 pb-48 text-ink desktop:pb-8">
     <h1 className="mb-6 text-section font-bold">Оформление заказа</h1>
-    {!cart.loaded || (!settings && !loadError) ? <div className="grid gap-4" aria-label="Загрузка оформления"><div className="h-32 animate-pulse rounded-ui bg-line" /><div className="h-32 animate-pulse rounded-ui bg-line" /></div> : loadError || cart.error ? <div className="rounded-ui bg-white p-6 text-body">Не удалось загрузить оформление. <button className="text-accent underline" onClick={() => window.location.reload()} type="button">Повторить</button></div> : !count ? <div className="rounded-ui bg-white p-6 text-body">В корзине пока пусто. <Link className="inline-flex min-h-11 items-center text-accent underline" href="/catalog/legkovye">Перейти в каталог</Link></div> : <form className="checkout-form grid gap-6 desktop:grid-cols-3" noValidate onSubmit={submit}>
+    {!cart.loaded || (resolving && !loadError) ? <div className="grid gap-4" aria-label="Загрузка оформления"><div className="h-32 animate-pulse rounded-ui bg-line" /><div className="h-32 animate-pulse rounded-ui bg-line" /></div> : loadError || cart.error ? <div className="rounded-ui bg-white p-6 text-body">Не удалось загрузить оформление. <button className="text-accent underline" onClick={() => window.location.reload()} type="button">Повторить</button></div> : !count ? <div className="rounded-ui bg-white p-6 text-body">В корзине пока пусто. <Link className="inline-flex min-h-11 items-center text-accent underline" href="/catalog/legkovye">Перейти в каталог</Link></div> : <form className="checkout-form grid gap-6 desktop:grid-cols-3" noValidate onSubmit={submit}>
       <div className="min-w-0 space-y-4 desktop:col-span-2">
         <section className="rounded-ui bg-white p-4 md:p-6"><h2 className="mb-4 text-block font-bold">1. Контакты</h2>
           {account

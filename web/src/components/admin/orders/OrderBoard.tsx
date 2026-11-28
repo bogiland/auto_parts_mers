@@ -2,7 +2,7 @@
 // Список заказов: новые сверху, фильтры-чипы, красная метка на заказе, который висит дольше получаса.
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Phone, Plus, Search, X } from "lucide-react";
 import { money, staffCall, waitingLabel, when } from "@/components/admin/staff-client";
 import { OrderCard } from "./OrderCard";
@@ -30,13 +30,26 @@ export function OrderBoard({ rows, statusLabels, deliveryMethods, paymentMethods
   const params = useSearchParams();
   const [chip, setChip] = useState<string>("received");
   const [query, setQuery] = useState("");
+  // П11: поиск — на сервере по всей базе заказов; в списке без поиска — последние 300.
+  const [found, setFound] = useState<{ query: string; rows: typeof rows } | null>(null);
+  useEffect(() => {
+    const text = query.trim();
+    if (text.length < 2) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      staffCall<{ rows: typeof rows }>("orders", { action: "search-orders", query: text }).then((data) => { if (live) setFound({ query: text, rows: data.rows }); }, () => {});
+    }, 300);
+    return () => { live = false; clearTimeout(timer); };
+  }, [query]);
   const [active, setActive] = useState<number | null>(() => Number(params.get('order')) || null);
   const [adding, setAdding] = useState(openNew);
 
-  const visible = rows.filter((row) => {
+  const text = query.trim();
+  const source = text.length >= 2 && found?.query === text ? found.rows : rows;
+  const visible = source.filter((row) => {
     if (chip === "ready" ? !["ready", "shipped"].includes(row.status) : chip !== "all" && row.status !== chip) return false;
-    const text = query.trim().toLowerCase();
-    return !text || `${row.number} ${row.name} ${row.phoneMasked} ${row.summary}`.toLowerCase().includes(text);
+    // Пока ответ сервера не пришёл, отсеиваем по уже загруженным строкам — список не прыгает.
+    return !text || source !== rows || `${row.number} ${row.name} ${row.phoneMasked} ${row.summary}`.toLowerCase().includes(text.toLowerCase());
   });
   const count = (id: string) => (id === "all" ? rows.length : id === "ready" ? rows.filter((row) => ["ready", "shipped"].includes(row.status)).length : rows.filter((row) => row.status === id).length);
 

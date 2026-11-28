@@ -12,8 +12,17 @@ export async function transaction<T>(work: () => Promise<T>): Promise<T> {
 
 // Одно подключение на процесс. В разработке Next пересобирает модули на каждом изменении,
 // поэтому пул кладётся в globalThis — иначе за сессию накопятся десятки подключений.
-type Globals = typeof globalThis & { naaPool?: Pool };
+type Globals = typeof globalThis & { naaPool?: Pool; naaPerf?: { queries: number; rows: number } };
 const globals = globalThis as Globals;
+
+/**
+ * Счётчик запросов к базе для замеров П10–П11. Включается только переменной NAA_PERF=1
+ * (локальный замер на production-сборке), на проде её нет и счётчик не работает.
+ */
+export function perfCounters() {
+  return (globals.naaPerf ??= { queries: 0, rows: 0 });
+}
+const perfEnabled = process.env.NAA_PERF === "1";
 
 function connectionString() {
   const value = process.env.DATABASE_URL;
@@ -37,6 +46,19 @@ export function pool(): Pool {
       // Supabase требует TLS, локальный контейнер — нет.
       ssl: url.includes("localhost") || url.includes("127.0.0.1") ? undefined : { rejectUnauthorized: false },
     });
+    if (perfEnabled) {
+      globals.naaPool.on("connect", (client) => {
+        const original = client.query.bind(client) as (...args: unknown[]) => Promise<{ rowCount: number | null }>;
+        (client as unknown as { query: (...args: unknown[]) => unknown }).query = (...args: unknown[]) => {
+          const text = typeof args[0] === "string" ? args[0] : "";
+          const counters = perfCounters();
+          if (!/^s*(BEGIN|COMMIT|ROLLBACK)/i.test(text)) counters.queries++;
+          const result = original(...args);
+          if (result && typeof (result as Promise<unknown>).then === "function") void (result as Promise<{ rowCount: number | null }>).then((value) => { counters.rows += value?.rowCount ?? 0; }, () => {});
+          return result;
+        };
+      });
+    }
   }
   return globals.naaPool;
 }

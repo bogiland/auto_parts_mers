@@ -1,18 +1,15 @@
 import { legacyQuery, transaction } from "@/lib/db";
+import { shared } from "@/lib/shared-cache";
 import "server-only";
 
 import { randomBytes } from "node:crypto";
 import { audit, type Staff } from "@/lib/staff-db";
 import { saveImage } from "@/lib/reference-db";
-import { sitePagesSeed, type PagePlacement } from "@/data/site-pages.seed";
+import type { PagePlacement } from "@/data/site-pages.seed";
 
 type Row = Record<string, string | number | null>;
 
-let seeded:Promise<void>|undefined;
-async function ensurePages(){
- if(!seeded)seeded=(async()=>{for(const [index,page] of sitePagesSeed.entries())await legacyQuery.run<Row>(`INSERT INTO site_pages(id,slug,title_ru,title_ro,body_ru,body_ro,image,seo_title,seo_description,visible,show_contacts,placement,in_header,sort_order,seeded,created_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,1,?) ON CONFLICT DO NOTHING`,[`page-${page.slug}`,page.slug,page.titleRu,page.titleRo,page.bodyRu,page.bodyRo,page.image,page.seoTitle,page.seoDescription,page.showContacts?1:0,page.placement,page.inHeader?1:0,index*10,new Date().toISOString()]);})();
- try{await seeded;}catch(e){seeded=undefined;throw e;}
-}
+// Страницы из site-pages.seed.ts заводит npm run seed:site (П10), а не первый запрос к сайту.
 
 export type SitePage = {
   id: string; slug: string; titleRu: string; titleRo: string; bodyRu: string; bodyRo: string;
@@ -40,20 +37,21 @@ function toPage(row: Row): SitePage {
 
 /** Все страницы для админки, включая выключенные. */
 export async function allPages(): Promise<SitePage[]> {
-  await ensurePages();
   return (await legacyQuery.all<Row>("SELECT * FROM site_pages ORDER BY sort_order, title_ru", [])).map(toPage);
 }
 
 /** Только включённые: из них собираются меню, подвал и карта сайта. */
 export async function visiblePages(): Promise<SitePage[]> {
-  await ensurePages();
-  return (await legacyQuery.all<Row>("SELECT * FROM site_pages WHERE visible=1 ORDER BY sort_order, title_ru", [])).map(toPage);
+  return shared("visiblePages", async () => (await legacyQuery.all<Row>("SELECT * FROM site_pages WHERE visible=1 ORDER BY sort_order, title_ru", [])).map(toPage));
 }
 
 /** Ссылки для одного места в оформлении сайта. */
 export async function pageLinks(placement: PagePlacement) {
-  const news=await legacyQuery.get<Row>("SELECT id FROM news_articles WHERE published AND published_at<=now() LIMIT 1",[]);
-  const reviews=await legacyQuery.get<Row>("SELECT id FROM product_reviews WHERE product_id='' AND status='published' LIMIT 1",[]);
+  // Есть ли новости и отзывы о магазине — один раз на версию витрины, а не на каждое место ссылок.
+  const { news, reviews } = await shared("pageFlags", async () => ({
+    news: Boolean(await legacyQuery.get<Row>("SELECT id FROM news_articles WHERE published AND published_at<=now() LIMIT 1", [])),
+    reviews: Boolean(await legacyQuery.get<Row>("SELECT id FROM product_reviews WHERE product_id='' AND status='published' LIMIT 1", [])),
+  }));
   return (await visiblePages()).filter((page) => page.placement === placement && (page.slug!=='media'||!!news) && (page.slug!=='reviews'||!!reviews)).map((page) => ({ label: page.titleRu, href: page.slug==='media'?'/news':`/${page.slug}` }));
 }
 
@@ -64,7 +62,6 @@ export async function headerLinks() {
 
 /** Выключенная страница недоступна: открывший её получит 404, как просит задача. */
 export async function findPage(slug: string): Promise<SitePage | null> {
-  await ensurePages();
   const row = (await legacyQuery.get<Row>("SELECT * FROM site_pages WHERE slug=? AND visible=1", [slug]));
   return row ? toPage(row) : null;
 }

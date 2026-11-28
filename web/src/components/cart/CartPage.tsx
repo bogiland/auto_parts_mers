@@ -11,9 +11,24 @@ import { formatRub } from "@/lib/money";
 
 const lei = formatRub;
 
-export function CartPage({ products }: { products: Product[] }) {
+export function CartPage({ products: initialProducts }: { products: Product[] }) {
   const cart = useCart();
   const [undone, setUndone] = useState<CartItem | null>(null);
+  // П10: сервер прислал детали из копии корзины в куке. Если в корзине есть то, чего он не знал
+  // (корзина собрана до П10), дозапрашиваем только эти ID — а не весь склад, как раньше.
+  const [products, setProducts] = useState(initialProducts);
+  const [checkedMissing, setCheckedMissing] = useState("");
+  const missing = cart.loaded ? cart.items.map((item) => item.id).filter((id) => !products.some((product) => product.id === id)).join(",") : "";
+  useEffect(() => {
+    if (!missing) return;
+    let live = true;
+    fetch(`/api/catalog/products?ids=${encodeURIComponent(missing)}`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() as Promise<Product[]> : []))
+      .then((items) => { if (!live) return; setProducts((current) => [...current, ...items.filter((item) => !current.some((product) => product.id === item.id))]); setCheckedMissing(missing); })
+      .catch(() => { if (live) setCheckedMissing(missing); });
+    return () => { live = false; };
+  }, [missing]);
+  const resolving = Boolean(missing) && missing !== checkedMissing;
   const byId = new Map(products.map((product) => [product.id, product]));
   const rows = cart.items.map((item) => ({ item, product: byId.get(item.id) }));
   const available = rows.filter(({ product }) => product && product.stock !== 0 && product.priceMode === "fixed" && product.priceMdl !== null);
@@ -35,7 +50,7 @@ export function CartPage({ products }: { products: Product[] }) {
 
   return <main className="container-site min-h-screen bg-surface-2 py-6 pb-48 text-ink desktop:pb-6">
     <h1 className="mb-6 text-section font-bold">Корзина</h1>
-    {!cart.loaded ? <div aria-label="Загрузка корзины" className="grid gap-4"><div className="h-32 animate-pulse rounded-ui bg-line" /><div className="h-32 animate-pulse rounded-ui bg-line" /></div> : cart.error ? <div className="rounded-ui bg-white p-6"><p className="text-body">Не удалось загрузить корзину</p><button className="mt-4 rounded-ui bg-accent px-4 py-2 text-btn font-bold text-white" onClick={retryCart} type="button">Повторить</button></div> : !rows.length ? <div className="rounded-ui bg-white p-8 text-center"><p className="text-block font-bold">В корзине пока пусто</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Link className="rounded-ui bg-accent px-4 py-3 text-btn font-bold text-white" href="/catalog/legkovye">Перейти в каталог</Link><Link className="rounded-ui border border-accent px-4 py-3 text-btn font-bold text-accent" href="/#expert-request">Не нашли деталь? Оставьте заявку</Link></div></div> : <div className="grid gap-6 desktop:grid-cols-3">
+    {!cart.loaded || resolving ? <div aria-label="Загрузка корзины" className="grid gap-4"><div className="h-32 animate-pulse rounded-ui bg-line" /><div className="h-32 animate-pulse rounded-ui bg-line" /></div> : cart.error ? <div className="rounded-ui bg-white p-6"><p className="text-body">Не удалось загрузить корзину</p><button className="mt-4 rounded-ui bg-accent px-4 py-2 text-btn font-bold text-white" onClick={retryCart} type="button">Повторить</button></div> : !rows.length ? <div className="rounded-ui bg-white p-8 text-center"><p className="text-block font-bold">В корзине пока пусто</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Link className="rounded-ui bg-accent px-4 py-3 text-btn font-bold text-white" href="/catalog/legkovye">Перейти в каталог</Link><Link className="rounded-ui border border-accent px-4 py-3 text-btn font-bold text-accent" href="/#expert-request">Не нашли деталь? Оставьте заявку</Link></div></div> : <div className="grid gap-6 desktop:grid-cols-3">
       <div className="min-w-0 space-y-3 desktop:col-span-2">
         <div className="flex items-center justify-between"><p className="text-body text-ink-2">{cartCount(cart)} шт. в корзине</p><button className="text-body text-ink-2 hover:text-accent" onClick={() => { clearCart(); setUndone(null); }} type="button">Очистить корзину</button></div>
         {rows.map(({ item, product }) => {

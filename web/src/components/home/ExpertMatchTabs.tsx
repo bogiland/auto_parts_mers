@@ -2,12 +2,12 @@
 
 // Клиентский компонент: заявка эксперту отправляется без перезагрузки.
 import Link from "next/link";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import { PhoneInput } from "@/components/forms/PhoneInput";
 import { ContactLine, FormError, SentNotice, firstMissing } from "@/components/forms/RequestParts";
 import { SectionTitle } from "@/components/ui/SectionTitle";
-import { storedCarLabel } from "@/lib/selected-car-shared";
+import { useStoredCarLabel } from "@/lib/use-stored-car";
 
 const fieldClassName = "h-control w-full min-w-0 rounded-ui border border-line bg-white px-3 text-body text-ink outline-none focus:border-accent aria-[invalid=true]:border-accent";
 
@@ -22,9 +22,8 @@ export function ExpertMatchTabs() {
   const [sent, setSent] = useState<{ afterHours: boolean } | null>(null);
   const [submitError, setSubmitError] = useState("");
   const [sending, setSending] = useState(false);
-  const [car, setCar] = useState("");
 
-  useEffect(() => { setCar(storedCarLabel()); }, []);
+  const car = useStoredCarLabel();
 
   async function submitExpertRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

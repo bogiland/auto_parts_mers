@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { one } from "@/lib/db";
 import { getSettings } from "@/lib/checkout-db";
+import { partFilterCounts } from "@/lib/parts-db";
 
 type Metrics = { revenue: string; orders: string; gross: string; missing: string; returns: string };
 const periods = [{ id: "7", label: "7 дней", days: 7 }, { id: "30", label: "30 дней", days: 30 }, { id: "90", label: "Квартал", days: 90 }, { id: "365", label: "Год", days: 365 }];
@@ -24,15 +25,15 @@ export async function OwnerDashboard({ period }: { period?: string }) {
   const ratesTime = rates?.updatedAt ? new Date(rates.updatedAt).getTime() : 0;
   const ratesStale = !ratesTime || currentTime() - ratesTime > 30 * 24 * 60 * 60 * 1000;
   const ratesDate = ratesTime ? new Date(ratesTime).toLocaleDateString("ru-RU") : "";
-  const [current, previous, alerts] = await Promise.all([
+  // П11: «без фото / без цены / без RO» — та же формула, что у фильтров списка деталей (partFilterCounts):
+  // раньше дашборд показывал «Без фото: 9», а фильтр — 34. Цифра ведёт на тот же отфильтрованный список.
+  const [current, previous, overdue, partCounts] = await Promise.all([
     metrics(new Date(now - span).toISOString(), new Date(now + 1).toISOString()),
     metrics(new Date(now - 2 * span).toISOString(), new Date(now - span).toISOString()),
-    one<{ overdue: string; no_photo: string; no_price: string; no_ro: string }>(`SELECT
-      (SELECT COUNT(*) FROM orders WHERE status='received' AND created_at < $1) AS overdue,
-      (SELECT COUNT(*) FROM catalog_products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL AND photos_json='[]') AS no_photo,
-      (SELECT COUNT(*) FROM catalog_products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL AND price_mdl IS NULL) AS no_price,
-      (SELECT COUNT(*) FROM catalog_products WHERE COALESCE(hidden,0)=0 AND sku IS NOT NULL AND COALESCE(name_ro,'')='') AS no_ro`, [new Date(now - 7200000).toISOString()]),
+    one<{ overdue: string }>("SELECT COUNT(*) AS overdue FROM orders WHERE status='received' AND created_at < $1", [new Date(now - 7200000).toISOString()]),
+    partFilterCounts(),
   ]);
+  const alerts = { overdue: overdue?.overdue ?? 0, no_photo: partCounts.no_photo, no_price: partCounts.no_price, no_ro: partCounts.no_ro };
   const rows = [
     { label: "Выручка выданных заказов", value: Number(current?.revenue ?? 0), previous: Number(previous?.revenue ?? 0), monetary: true },
     { label: "Выданные заказы", value: Number(current?.orders ?? 0), previous: Number(previous?.orders ?? 0) },
@@ -43,6 +44,6 @@ export async function OwnerDashboard({ period }: { period?: string }) {
   return <div className="admin-list"><nav className="admin-tabs" aria-label="Период">{periods.map(p => <Link className={p.id === selected.id ? "is-active" : ""} href={`/admin/dashboard?period=${p.id}`} key={p.id}>{p.label}</Link>)}</nav>
     <p className="admin-muted">Сравнение с предыдущими {selected.days} днями. Выручка учитывает заказы в статусе «Выдан»; возвращённые заказы исключены целиком.</p>
     <div className="admin-grid">{rows.map(row => <div className="admin-card admin-stat" key={row.label}><small>{row.label}</small><strong>{row.monetary ? money(row.value) : row.value}</strong><p className="admin-muted">Предыдущий период: {row.monetary ? money(row.previous) : row.previous}{row.note ? ` · ${row.note}` : ""}</p></div>)}</div>
-    <h2>Требует внимания</h2><div className="admin-grid">{ratesStale ? <Link className="admin-card admin-warning" data-rates-stale href="/admin/settings">Курсы валют не обновлялись больше 30 дней{ratesDate ? ` (с ${ratesDate})` : ""}. Проверьте USD, EUR и MDL.</Link> : null}<Link className="admin-card" href="/admin/orders">Новые заказы старше 2 часов: {Number(alerts?.overdue ?? 0)}</Link><Link className="admin-card" href="/admin/inventory">Без фото: {Number(alerts?.no_photo ?? 0)} · без цены: {Number(alerts?.no_price ?? 0)} · без RO: {Number(alerts?.no_ro ?? 0)}</Link></div>
+    <h2>Требует внимания</h2><div className="admin-grid">{ratesStale ? <Link className="admin-card admin-warning" data-rates-stale href="/admin/settings">Курсы валют не обновлялись больше 30 дней{ratesDate ? ` (с ${ratesDate})` : ""}. Проверьте USD, EUR и MDL.</Link> : null}<Link className="admin-card" href="/admin/orders">Новые заказы старше 2 часов: {Number(alerts?.overdue ?? 0)}</Link><div className="admin-card" data-dashboard-parts><Link href="/admin/inventory?filter=no_photo">Без фото: {Number(alerts.no_photo)}</Link> · <Link href="/admin/inventory?filter=no_price">без цены: {Number(alerts.no_price)}</Link> · <Link href="/admin/inventory?filter=no_ro">без RO: {Number(alerts.no_ro)}</Link></div></div>
   </div>;
 }

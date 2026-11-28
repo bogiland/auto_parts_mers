@@ -2,12 +2,15 @@
 // Возвраты: осмотр, фото, решение и сумма. Двигатели и агрегаты в сборе сюда не попадают — они не возвращаются.
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
-import { ImagePicker } from "@/components/admin/ImagePicker";
+// П11: загрузчик фото тяжёлый — грузится, только когда открыта форма возврата.
+const ImagePicker = dynamic(() => import("@/components/admin/ImagePicker").then((module) => module.ImagePicker), { ssr: false });
 import { money, staffCall, when } from "@/components/admin/staff-client";
 
-type Candidate = { id: number; number: number; name: string; status: string; items: { productId: string; name: string; quantity: number; unitPriceMdl: number; returnRestricted: boolean }[] };
+type Candidate = { id: number; number: number; name: string; status: string };
+type Item = { productId: string; name: string; quantity: number; unitPriceMdl: number; returnRestricted: boolean };
 type ReturnRow = { id: number; orderNumber: number; productName: string; inspection: string; decision: string; amountMdl: number; reason: string; actor: string; at: string; photos: { src: string }[] };
 
 const decisions = [
@@ -30,9 +33,19 @@ export function ReturnsBoard({ rows, candidates }: { rows: ReturnRow[]; candidat
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const order = candidates.find((item) => item.id === orderId) ?? null;
-  const items = order?.items.filter((item) => !item.returnRestricted) ?? [];
-  const blocked = order?.items.filter((item) => item.returnRestricted) ?? [];
+  // П11: позиции заказа — после выбора заказа, одним запросом. Раньше при открытии раздела
+  // сервер читал целиком все выданные заказы.
+  const [itemsByOrder, setItemsByOrder] = useState<Record<number, Item[]>>({});
+  useEffect(() => {
+    if (!open || orderId === null || itemsByOrder[orderId]) return;
+    let live = true;
+    staffCall<{ order: { items: Item[] } }>("orders", { action: "order-detail", id: orderId })
+      .then((data) => { if (live) setItemsByOrder((current) => ({ ...current, [orderId]: data.order.items })); }, () => { if (live) setError("Не удалось загрузить позиции заказа."); });
+    return () => { live = false; };
+  }, [open, orderId, itemsByOrder]);
+  const orderItems = orderId === null ? [] : itemsByOrder[orderId] ?? [];
+  const items = orderItems.filter((item) => !item.returnRestricted);
+  const blocked = orderItems.filter((item) => item.returnRestricted);
   const chosen = items.find((item) => item.productId === productId) ?? null;
 
   function reset() {
@@ -59,7 +72,7 @@ export function ReturnsBoard({ rows, candidates }: { rows: ReturnRow[]; candidat
         <p className="admin-muted">Причина: {row.reason}</p>
         {row.photos.length > 0 && <div className="admin-gallery-grid">{row.photos.map((photo) => <figure className="admin-gallery-item" key={photo.src}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img alt="" src={photo.src} />
+          <img alt="" decoding="async" height={160} loading="lazy" src={photo.src} width={160} />
         </figure>)}</div>}
       </div>)}
       {!rows.length && <p className="admin-muted">Возвратов пока не было.</p>}

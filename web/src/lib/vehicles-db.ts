@@ -1,7 +1,7 @@
 import "server-only";
 
 import { many } from "@/lib/db";
-import { ensureSeeded } from "@/lib/checkout-db";
+import { shared } from "@/lib/shared-cache";
 import { notDemo } from "@/lib/demo";
 
 /**
@@ -48,8 +48,12 @@ type Row = {
  * Марки, модели и поколения, у которых есть детали.
  * Скрытые детали не считаются: раздел, где всё скрыто, на витрине не нужен.
  */
+/** Машины на площадке со счётчиками деталей. Кэш по версии витрины (П10). */
 export async function showroomVehicles(): Promise<ShowroomMake[]> {
-  await ensureSeeded();
+  return shared("showroom", loadShowroomVehicles);
+}
+
+async function loadShowroomVehicles(): Promise<ShowroomMake[]> {
   const rows = (await many<Row>(`
     SELECT d.make, d.model, d.generation, d.id AS donor_id,
            COUNT(p.id) AS parts,

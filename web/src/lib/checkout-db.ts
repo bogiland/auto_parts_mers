@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import settingsDefaults from "../../config/checkout-settings.json";
 import { messenger, storeHours } from "@/lib/store-info";
-import { homepageSeed } from "@/data/homepage.seed";
-import { inTx, many, one, run, txBound } from "@/lib/db";
+import { inTx, many, one, txBound } from "@/lib/db";
 import { clientDiscount, discountedPrice } from "@/lib/client-pricing";
+import { shared } from "@/lib/shared-cache";
 
 type Settings = Omit<typeof settingsDefaults, "rubPerMdl"> & { rubPerMdl: number | null };
 export type CheckoutSettings = Settings;
@@ -21,32 +21,15 @@ export function ownerScope(owner: OrderOwner) { return owner.customerId ? `c:${o
 
 export type OrderInput = { key: string; name: string; phone: string; contactMethod: string; deliveryMethod: string; address: string; paymentMethod: string; comment: string; agreed: boolean; restrictedAgreed: boolean; items: { id: string; quantity: number }[] };
 
-// Таблицы создаёт db/schema.sql (npm run db:migrate). Здесь остаётся только наполнение
-// значениями по умолчанию: настройки магазина и демонстрационные товары.
-// Выполняется один раз на процесс и ничего не перезаписывает.
-let seeding: Promise<void> | undefined;
+// Таблицы создаёт db/schema.sql (npm run db:migrate), начальное наполнение — npm run seed:site (П10).
+// Раньше сайт сам вставлял настройки и стартовые товары при первом чтении в каждом процессе.
 
-async function seed() {
-  await run("INSERT INTO settings (id, value) VALUES (1, $1) ON CONFLICT (id) DO NOTHING", [JSON.stringify(settingsDefaults)]);
-  for (const product of [...homepageSeed.popularProducts, ...homepageSeed.recommendedProducts]) {
-    await run(
-      `INSERT INTO catalog_products (id, name, price_mdl, price_rub, stock, price_mode, return_restricted)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
-      [product.id, product.name, product.priceMdl, product.priceRub ?? null, product.stock ?? 1, product.priceMode, product.returnRestricted ? 1 : 0],
-    );
-  }
-}
-
-export async function ensureSeeded() {
-  seeding ??= seed().catch((error) => {
-    seeding = undefined;
-    throw error;
-  });
-  return seeding;
-}
-
+/** Настройки магазина. Читаются из базы один раз на версию витрины (П10), а не на каждую деталь. */
 export async function getSettings(): Promise<CheckoutSettings> {
-  await ensureSeeded();
+  return shared("settings", loadSettings);
+}
+
+async function loadSettings(): Promise<CheckoutSettings> {
   const row = await one<{ value: string }>("SELECT value FROM settings WHERE id = 1");
   // A damaged settings row must not turn the whole storefront into a 500 page.
   // Defaults keep checkout readable; the owner can then re-save settings in admin.
@@ -70,7 +53,6 @@ export async function getSettings(): Promise<CheckoutSettings> {
 
 export async function getCheckoutCatalog(options: { ids?: string[]; rate?: number | null } = {}) {
   if (options.ids?.length === 0) return [];
-  const rate = options.rate === undefined ? (await getSettings()).rubPerMdl : options.rate;
   const sql = "SELECT id, name, price_mdl, price_rub, stock, price_mode, return_restricted, product_type FROM catalog_products";
   const rows = options.ids ? await many(sql + " WHERE id = ANY($1::text[])", [options.ids]) : await many(sql);
   return rows.map((row) => ({
@@ -147,7 +129,6 @@ async function buildOrder(row: Record<string, unknown> | null, settings: Setting
 }
 
 export async function getOrderByToken(token: string): Promise<OrderResult | null> {
-  await ensureSeeded();
   const row = await one("SELECT * FROM orders WHERE token = $1", [token]);
   return (await buildOrder(row, await getSettings()));
 }
@@ -157,7 +138,6 @@ export class OrderError extends Error {
 }
 
 export async function createOrder(input: OrderInput, owner: OrderOwner): Promise<OrderResult> {
-  await ensureSeeded();
   const settings = await getSettings();
   const scope = ownerScope(owner);
   return (await txBound(async (client) => {

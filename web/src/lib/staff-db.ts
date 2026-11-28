@@ -2,8 +2,11 @@ import "server-only";
 
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
-import { ensureSeeded, getSettings } from "@/lib/checkout-db";
+import { getSettings } from "@/lib/checkout-db";
 import { inTx, many, one, run, tx } from "@/lib/db";
+
+/** Как часто обновлять отметку активности сессии. */
+const seenEveryMs = 5 * 60 * 1000;
 import { allow, windows } from "@/lib/rate-limit";
 
 export type Role = "owner" | "operator";
@@ -80,7 +83,6 @@ export async function audit(actor: Staff | null, action: string, details = "") {
  * Теперь перебор упирается в свой адрес и в свой номер, а чужой вход не трогает.
  */
 export async function login(phoneInput: string, password: string, ip = "local"): Promise<{ staff: Staff; token: string } | null> {
-  await ensureSeeded();
   const candidates = phoneVariants(phoneInput);
   const phone = candidates[0] ?? "";
   const now = Date.now();
@@ -125,7 +127,8 @@ export async function session(token: string | undefined): Promise<Staff | null> 
     await run("UPDATE staff_sessions SET revoked = 1 WHERE token_hash = $1", [hash]);
     return null;
   }
-  await run("UPDATE staff_sessions SET last_seen = $1 WHERE token_hash = $2", [now, hash]);
+  // П10: отметка активности не чаще раза в 5 минут — раньше каждый запрос админки писал в базу.
+  if (now - Number(row.last_seen) >= seenEveryMs) await run("UPDATE staff_sessions SET last_seen = $1 WHERE token_hash = $2", [now, hash]);
   return toStaff(row);
 }
 
@@ -234,6 +237,17 @@ export async function listAudit() {
   return (await many("SELECT actor_name, action, details, at FROM staff_audit ORDER BY id DESC LIMIT 200"));
 }
 
+/** П11: счётчики бокового меню админки одной выборкой — вместо трёх списков по 200 строк на каждом разделе. */
+export async function adminCounts() {
+  const row = await one<{ orders: number; received: number; requests: number; new_requests: number; applications: number }>(`SELECT
+    (SELECT COUNT(*) FROM orders)::int AS orders,
+    (SELECT COUNT(*) FROM orders WHERE status = 'received')::int AS received,
+    (SELECT COUNT(*) FROM inquiries WHERE source = 'expert')::int AS requests,
+    (SELECT COUNT(*) FROM inquiries WHERE source = 'expert' AND status = 'new')::int AS new_requests,
+    (SELECT COUNT(*) FROM inquiries WHERE source = 'catalog')::int AS applications`);
+  return { orders: row?.orders ?? 0, received: row?.received ?? 0, requests: row?.requests ?? 0, newRequests: row?.new_requests ?? 0, applications: row?.applications ?? 0 };
+}
+
 export async function listOrders() {
   return (await many("SELECT id, token, status, delivery_title, total_mdl, created_at, phone, name FROM orders ORDER BY id DESC LIMIT 200"));
 }
@@ -241,7 +255,6 @@ export async function listOrders() {
 export type InquiryDetails = { productId?: string | null; oem?: string; donor?: string; query?: string };
 
 export async function createInquiry(phone: string, part: string, vehicle: string, source: "expert" | "catalog", details: InquiryDetails = {}) {
-  await ensureSeeded();
   const now = new Date().toISOString();
   // Номер хранится в одном виде, как его набрал бы оператор: +373…, без пробелов.
   const normalized = toInternational(phone) || normalizePhone(phone);

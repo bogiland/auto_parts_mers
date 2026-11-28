@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 import { categoryBasePath, directionHomes } from "@/data/directions.seed";
 import { showroomVehicles } from "@/lib/vehicles-db";
 import { publicCategories } from "@/lib/reference-db";
-import { publicDonors, publicParts } from "@/lib/parts-db";
+import { publicDonors, publicPartIds } from "@/lib/parts-db";
 import { visiblePages } from "@/lib/pages-db";
 import { articles } from "@/lib/news";
 
@@ -33,6 +33,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const model of make.models) entries.push({ url: `${base}/catalog/legkovye/${make.slug}/${model.slug}`, changeFrequency: "weekly", priority: 0.5 });
   }
   for (const donor of (await publicDonors())) entries.push({ url: `${base}/donors/${donor.id}`, changeFrequency: "weekly", priority: 0.5 });
-  for (const part of (await publicParts())) entries.push({ url: `${base}/products/${part.id}`, changeFrequency: "weekly", priority: 0.6 });
+  for (const id of (await publicPartIds())) entries.push({ url: `${base}/products/${id}`, changeFrequency: "weekly", priority: 0.6 });
   return entries;
 }

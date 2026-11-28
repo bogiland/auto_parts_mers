@@ -113,12 +113,17 @@ const browser = await chromium.launch({ channel: "chrome" });
   const page = await context.newPage();
   await page.goto(`${BASE}/admin/inventory`);
   const search = page.getByLabel("Поиск по деталям");
-  await search.fill(created[0] ? (await q("SELECT sku FROM catalog_products WHERE id=$1", [created[0]]))[0].sku : "");
-  await page.locator(".admin-part-row").first().getByLabel("Изменить").click();
+  // П11: поиск идёт на сервере (адрес ?q=…), деталь для правки загружается при открытии — ждём и то и другое.
+  const findAndOpen = async (sku) => {
+    await search.fill(sku);
+    await page.waitForURL((url) => url.searchParams.get("q") === sku);
+    await page.locator(".admin-part-row", { hasText: sku }).first().getByLabel("Изменить").click();
+    await page.locator("[data-attr-fields]").first().waitFor();
+  };
+  await findAndOpen(created[0] ? (await q("SELECT sku FROM catalog_products WHERE id=$1", [created[0]]))[0].sku : "");
   const discFields = await page.$$eval("[data-attr-fields] [name^=attr_]", (els) => els.map((el) => el.getAttribute("name")));
   await page.getByLabel("Закрыть").first().click();
-  await search.fill("DEMO-0001");
-  await page.locator(".admin-part-row").first().getByLabel("Изменить").click();
+  await findAndOpen("DEMO-0001");
   const [response] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/staff/parts")), page.getByRole("button", { name: "Сохранить", exact: true }).click()]);
   const after = (await q(`SELECT ${columns} FROM catalog_products WHERE id='demo-part-0'`))[0];
   const changed = Object.keys(before).filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));

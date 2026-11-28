@@ -8,7 +8,7 @@ import { donorById } from "@/lib/parts-db";
 
 import { RememberCar } from "@/components/catalog/CarPlaque";
 import { ProductCard } from "@/components/product/ProductCard";
-import { createCatalogListing } from "@/lib/catalog-listing";
+import { catalogListing } from "@/lib/catalog-sql";
 import type { HomepageData } from "@/domain/catalog";
 import { donorsOf, showroomMake, type ShowroomMake } from "@/lib/vehicles-db";
 
@@ -94,7 +94,7 @@ export async function VehicleJourney({ homepage, path }: { homepage: HomepageDat
   const listing = `/search?car=${encodeURIComponent(carSlug)}`;
   // Показываем детали именно этой машины. Раньше здесь стояла лента популярных товаров
   // со всего склада — и под W212 оказывались колодки W204 и Camry.
-  const own = createCatalogListing(homepage, {}, undefined, undefined, donors);
+  const own = await catalogListing({}, { carDonorIds: donors }, []);
   // Фото — только своего кузова: с донора этой машины. Раньше у W213 стояло фото S-класса из модельного ряда.
   const photo = (await Promise.all(donors.slice(0, 5).map((id) => donorById(id)))).flatMap((donor) => donor?.photos ?? [])[0];
 

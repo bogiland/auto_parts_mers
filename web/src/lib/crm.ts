@@ -15,7 +15,8 @@ const idOf=(v:unknown)=>{const id=Number(v);if(!Number.isSafeInteger(id)||id<1)t
 export async function clients(query='',id:number|null=null):Promise<CrmClient[]> {
  return many<CrmClient>(`SELECT c.*,COALESCE(s.purchases,0)::integer purchases,COALESCE(s.orders,0)::integer orders FROM crm_clients c LEFT JOIN
  (SELECT COALESCE(a.client_id,k.id) client_id,SUM(o.total_mdl+o.delivery_cost_mdl) FILTER(WHERE o.status='issued') purchases,COUNT(*) orders FROM orders o LEFT JOIN crm_phone_aliases a ON a.phone=crm_phone(o.phone) LEFT JOIN crm_clients k ON k.phone=crm_phone(o.phone) GROUP BY COALESCE(a.client_id,k.id)) s ON s.client_id=c.id
- WHERE ($2::integer IS NULL OR c.id=$2) AND (c.name ILIKE $1 OR c.phone LIKE $1 OR c.tags ILIKE $1) ORDER BY c.id DESC LIMIT 300`,[`%${query}%`,id]);
+ WHERE ($2::integer IS NULL OR c.id=$2) AND ($1='%%' OR c.id IN (SELECT id FROM crm_clients WHERE name ILIKE $1 UNION SELECT id FROM crm_clients WHERE phone LIKE $1 UNION SELECT id FROM crm_clients WHERE tags ILIKE $1)) ORDER BY c.id DESC LIMIT 300`,[`%${query}%`,id]);
+ // П11: поиск — UNION трёх запросов по trigram-индексам (pg_trgm): с OR планировщик читал всю таблицу клиентов.
 }
 export async function cases():Promise<CrmCase[]> {return many<CrmCase>(`SELECT k.*,c.name,c.phone,t.title next_task,t.due_at FROM crm_cases k JOIN crm_clients c ON c.id=k.client_id
  LEFT JOIN LATERAL(SELECT title,due_at FROM crm_tasks WHERE case_id=k.id AND NOT done ORDER BY due_at LIMIT 1)t ON true ORDER BY k.updated_at DESC LIMIT 400`);}
@@ -76,7 +77,7 @@ export async function offer(actor:Staff,caseId:number,ids:string[]) {return tran
  const items=await many<{id:string;name:string;price_mdl:number|null;stock:number}>('SELECT id,name,price_mdl,stock FROM catalog_products WHERE id=ANY($1::text[]) AND hidden=0',[ids]);if(items.length!==new Set(ids).size)throw new Error('Одна из деталей недоступна.');
  const customer=await one<{phone:string}>('SELECT c.phone FROM crm_cases k JOIN crm_clients c ON c.id=k.client_id WHERE k.id=$1',[caseId]);if(!customer)throw new Error('Обращение не найдено.');
  const discount=await clientDiscount(customer.phone);for(const item of items)if(item.price_mdl!==null)item.price_mdl=discountedPrice(item.price_mdl,discount);
- const settings=await getSettings(),origin=(process.env.NEXT_PUBLIC_SITE_URL??'http://localhost:3000').replace(/\/$/,'');
+ const origin=(process.env.NEXT_PUBLIC_SITE_URL??'http://localhost:3000').replace(/\/$/,'');
  const text='NAA.md — предложение:\n'+items.map(p=>`${p.name}: ${p.price_mdl===null?'по запросу':`${p.price_mdl} руб.`} · остаток ${p.stock}\n${origin}/products/${p.id}`).join('\n\n');
  const updated=await run("UPDATE crm_cases SET stage='offered',version=version+1,updated_at=now() WHERE id=$1",[caseId]);if(!updated)throw new Error('Обращение не найдено.');await event(actor,caseId,'Предложение подготовлено',text);return text;
 });}

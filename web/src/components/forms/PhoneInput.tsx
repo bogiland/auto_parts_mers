@@ -1,8 +1,29 @@
 "use client";
 
 import { Check, ChevronDown, Search } from "lucide-react";
-import { isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js";
-import { type ChangeEvent, useMemo, useState } from "react";
+import type { CountryCode } from "libphonenumber-js";
+import { type ChangeEvent, useEffect, useMemo, useState } from "react";
+
+/**
+ * П10: libphonenumber (около 120 КБ) грузится, когда человек ставит курсор в поле телефона, а не вместе
+ * со страницей. До загрузки номер проверяется по длине (для Молдовы и ПМР — 8 цифр после кода),
+ * после загрузки — полной проверкой; поле при этом не перерисовывается заново.
+ */
+type PhoneLib = typeof import("libphonenumber-js");
+let phoneLib: PhoneLib | null = null;
+let phoneLibLoading: Promise<PhoneLib> | null = null;
+function loadPhoneLib() {
+  phoneLibLoading ??= import("libphonenumber-js").then((lib) => (phoneLib = lib));
+  return phoneLibLoading;
+}
+function isValidPhoneNumber(value: string) {
+  if (phoneLib) return phoneLib.isValidPhoneNumber(value);
+  const digits = value.replace(/\D/g, "");
+  return value.startsWith("+373") ? digits.length === 11 : digits.length >= 9 && digits.length <= 15;
+}
+function parsePhoneNumberFromString(value: string, country: CountryCode) {
+  return phoneLib ? phoneLib.parsePhoneNumberFromString(value, country) : undefined;
+}
 
 const countries = [
   { code: "+373", flag: "🇲🇩", iso: "MD" as CountryCode, label: "Молдова" },
@@ -51,6 +72,20 @@ export function PhoneInput({ onValueChange, showError = false, defaultValue = ""
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [isTouched, setIsTouched] = useState(false);
+  const [, setLibReady] = useState(Boolean(phoneLib));
+
+  // Номер уже подставлен (кабинет) — полная проверка нужна сразу, библиотека грузится без ожидания фокуса.
+  useEffect(() => { if (defaultValue) void loadPhoneLib().then(() => setLibReady(true)); }, [defaultValue]);
+
+  function prepareLib() {
+    if (phoneLib) return;
+    void loadPhoneLib().then(() => {
+      setLibReady(true);
+      // Пересчитать «номер верный?» для уже введённого — уже полной проверкой.
+      const value = national ? `${country.code}${national}` : "";
+      if (value) onValueChange(value, isValidPhoneNumber(value));
+    });
+  }
 
   const e164 = national ? `${country.code}${national}` : "";
   const valid = Boolean(e164) && isValidPhoneNumber(e164);
@@ -74,7 +109,7 @@ export function PhoneInput({ onValueChange, showError = false, defaultValue = ""
     <div className="min-w-0">
       <div className={`relative flex h-control min-w-0 rounded-ui border bg-white ${isFocused ? "border-accent" : "border-line"}`}>
         <div className="relative flex shrink-0 border-r border-line">
-          <button aria-expanded={isOpen} aria-haspopup="listbox" className="flex items-center gap-1 px-3 text-body font-medium text-ink hover:bg-surface-2" onClick={() => setIsOpen((open) => !open)} type="button">
+          <button aria-expanded={isOpen} aria-haspopup="listbox" className="flex items-center gap-1 px-3 text-body font-medium text-ink hover:bg-surface-2" onClick={() => { prepareLib(); setIsOpen((open) => !open); }} type="button">
             <span aria-hidden="true">{country.flag}</span><span>{country.code}</span><ChevronDown aria-hidden="true" size={16} />
           </button>
           {isOpen ? <div className="absolute left-0 top-full z-30 mt-2 w-64 rounded-ui border border-line bg-white p-2 shadow-card">
@@ -84,7 +119,7 @@ export function PhoneInput({ onValueChange, showError = false, defaultValue = ""
             </div>
           </div> : null}
         </div>
-        <input aria-label="Номер телефона" autoComplete="tel-national" className="min-w-0 flex-1 rounded-r-ui px-3 text-body text-ink outline-none placeholder:text-ink-3" inputMode="tel" onBlur={() => { setIsFocused(false); setIsTouched(true); }} onChange={handleNumberChange} onFocus={() => setIsFocused(true)} placeholder="68 123 456" required data-error="Укажите номер телефона." type="tel" value={displayNationalNumber(national, country)} />
+        <input aria-label="Номер телефона" autoComplete="tel-national" className="min-w-0 flex-1 rounded-r-ui px-3 text-body text-ink outline-none placeholder:text-ink-3" inputMode="tel" onBlur={() => { setIsFocused(false); setIsTouched(true); }} onChange={handleNumberChange} onFocus={() => { setIsFocused(true); prepareLib(); }} placeholder="68 123 456" required data-error="Укажите номер телефона." type="tel" value={displayNationalNumber(national, country)} />
       </div>
       {showValidationError ? <p className="mt-1 text-meta text-accent">Проверьте номер телефона.</p> : null}
     </div>

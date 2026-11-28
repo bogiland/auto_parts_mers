@@ -3,10 +3,11 @@
 // Клиентский компонент: шаги подбора меняются на лету, а выбор запоминается в браузере.
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import type { PickerMake } from "@/components/catalog/vehicle-picker";
-import { rememberCar, storedCarLabel } from "@/lib/selected-car-shared";
+import { rememberCar } from "@/lib/selected-car-shared";
+import { useStoredCarLabel } from "@/lib/use-stored-car";
 
 /**
  * Подбор по машине на первом экране главной, рядом с поиском по номеру.
@@ -19,10 +20,9 @@ export function HomeCarPicker({ makes }: { makes: PickerMake[] }) {
   const router = useRouter();
   const [make, setMake] = useState("");
   const [model, setModel] = useState("");
-  const [current, setCurrent] = useState("");
   const [article, setArticle] = useState("");
 
-  useEffect(() => { setCurrent(storedCarLabel()); }, []);
+  const current = useStoredCarLabel();
 
   const selectedMake = makes.find((item) => item.slug === make);
   const selectedModel = selectedMake?.models.find((item) => item.slug === model);

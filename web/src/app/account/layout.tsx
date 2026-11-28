@@ -11,7 +11,7 @@ export const metadata = { robots: { index: false, follow: false } };
 
 export default async function AccountLayout({ children }: { children: ReactNode }) {
   await requireCustomer();
-  const homepage = await getLiveHomepage({ includeInventory: false });
+  const homepage = await getLiveHomepage();
   return <>
     <SiteHeader hours={homepage.hours} phone={homepage.phone} />
     {children}

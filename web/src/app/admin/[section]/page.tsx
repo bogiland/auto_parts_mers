@@ -23,12 +23,12 @@ import { PartsBoard } from "@/components/admin/parts/PartsBoard";
 import { DonorsBoard } from "@/components/admin/parts/DonorsBoard";
 import { SitePages } from "@/components/admin/pages/SitePages";
 import { StaffAccess } from "@/components/admin/StaffAccess";
-import { listOrderRows, listReturns, orderDetail, statusLabel } from "@/lib/orders-db";
-import { listDonors, listParts, locationSuggestions, partTypeUsage } from "@/lib/parts-db";
+import { listOrderRows, listReturns, statusLabel } from "@/lib/orders-db";
+import { listDonors, listPartsPage, locationSuggestions, partFilterCounts, partTypeUsage } from "@/lib/parts-db";
 import { allPages, placements } from "@/lib/pages-db";
 import { getSettings } from "@/lib/checkout-db";
 import { requireStaff } from "@/lib/staff-auth";
-import { listAudit, listCosts, listInquiries, listOrders, listUsers, moneySummary } from "@/lib/staff-db";
+import { adminCounts, listAudit, listCosts, listUsers, moneySummary } from "@/lib/staff-db";
 import { listSearchMisses } from "@/lib/search-misses";
 import { listAttrTemplates } from "@/lib/attributes-db";
 
@@ -37,7 +37,7 @@ export const dynamic = "force-dynamic";
 const amount = (value: unknown) => `${Number(value ?? 0).toLocaleString("ru-RU")} руб.`;
 const referenceTabs = [{ id: "categories", label: "Категории" }, { id: "types", label: "Типы деталей" }, { id: "vehicles", label: "Марки и модели" }, { id: "brands", label: "Бренды" }] as const;
 
-export default async function Page({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{ new?: string; tab?: string; add?: string; period?: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{ new?: string; tab?: string; add?: string; period?: string; q?: string; filter?: string; page?: string }> }) {
   const { section } = await params;
   const query = await searchParams;
   const openNew = query.new === "1";
@@ -46,11 +46,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (!(section in sections)) notFound();
   const id = section as Section;
   if ("owner" in sections[id] && staff.role !== "owner") notFound();
-  const orders = (await listOrders());
-  const requests = (await listInquiries("expert"));
-  const applications = (await listInquiries("catalog"));
-  const counts = { orders: orders.length, requests: requests.length, applications: applications.length, new: orders.filter((row) => row.status === "received").length + requests.filter((row) => row.status === "new").length };
-  const when = async (value: unknown) => new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: (await getSettings()).timezone }).format(new Date(String(value)));
+  // П11: счётчики разделов — одним запросом COUNT, а не тремя выборками по 200 строк на каждом разделе.
+  const tally = await adminCounts();
+  const counts = { orders: tally.orders, requests: tally.requests, applications: tally.applications, new: tally.received + tally.newRequests };
+  // Часовой пояс читается один раз на страницу, а не на каждую из 200 дат журнала.
+  const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: (await getSettings()).timezone });
+  const when = (value: unknown) => dateFormat.format(new Date(String(value)));
   const settings = id === "settings" ? (await getSettings()) : null;
   const summary = staff.role === "owner" && ["dashboard", "money", "reports"].includes(id) ? (await moneySummary()) : null;
   const statusLabels = Object.fromEntries(["received", "confirmed", "ready", "shipped", "issued", "cancelled", "returned"].map((status) => [status, statusLabel(status)]));
@@ -62,7 +63,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const referenceBrands = withReference ? (await listBrands()).map(({ id, name }) => ({ id, name })) : [];
   return <AdminShell counts={counts} name={staff.name} role={staff.role} section={id}><AdminSessionGuard />
     {id === "reports" && <CrmWorkspace mode="reports" />}
-    {id === "dashboard" && (staff.role === "owner" ? <OwnerDashboard period={query.period} /> : <div className="admin-grid"><div className="admin-card admin-stat"><small>Новых заказов</small><strong>{orders.filter((row) => row.status === "received").length}</strong><Link href="/admin/orders">Открыть заказы →</Link></div><div className="admin-card admin-stat"><small>Обращений</small><strong>{requests.length}</strong><Link href="/admin/requests">Открыть обращения →</Link></div></div>)}
+    {id === "dashboard" && (staff.role === "owner" ? <OwnerDashboard period={query.period} /> : <div className="admin-grid"><div className="admin-card admin-stat"><small>Новых заказов</small><strong>{tally.received}</strong><Link href="/admin/orders">Открыть заказы →</Link></div><div className="admin-card admin-stat"><small>Обращений</small><strong>{tally.requests}</strong><Link href="/admin/requests">Открыть обращения →</Link></div></div>)}
     {id === "tasks" && <CrmWorkspace mode="tasks" />}
     {id === "profile" && <div className="admin-card"><TelegramConnect /></div>}
     {id === "vacancies" && <VacanciesAdmin mode="jobs" />}
@@ -72,11 +73,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     {id === "candidates" && <VacanciesAdmin mode="candidates" />}
     {id === "orders" && <OrderBoard deliveryMethods={(await getSettings()).deliveryMethods} openNew={openNew} paymentMethods={(await getSettings()).paymentMethods} rows={(await listOrderRows())} statusLabels={statusLabels} telegramBase={(await getSettings()).messengers.telegram} viberBase={(await getSettings()).messengers.viber} />}
     {id === "clients" && <CrmWorkspace mode="clients" />}
-    {id === "returns" && <ReturnsBoard candidates={(await Promise.all((await listOrderRows()).filter((row) => ["issued", "returned"].includes(row.status)).map(async (row) => (await orderDetail(row.id))))).filter((order): order is NonNullable<typeof order> => Boolean(order)).map((order) => ({ id: order.id, number: order.number, name: order.name, status: order.status, items: order.items.map((item) => ({ productId: item.productId, name: item.name, quantity: item.quantity, unitPriceMdl: item.unitPriceMdl, returnRestricted: item.returnRestricted })) }))} rows={(await listReturns())} />}
+    {/* П11: позиции заказа загружаются, когда заказ выбран в форме возврата, — а не все выданные заказы целиком при открытии раздела. */}
+    {id === "returns" && <ReturnsBoard candidates={(await listOrderRows()).filter((row) => ["issued", "returned"].includes(row.status)).map((row) => ({ id: row.id, number: row.number, name: row.name, status: row.status }))} rows={(await listReturns())} />}
     {(id === "requests" || id === "applications") && <CrmWorkspace mode="requests" openNew={openNew} />}
     {id === "requests" && <SearchMisses />}
     {/* Быстрой формы без фото больше нет: фото детали обязательно (П6). Деталь заводят мастером по шагам. */}
-    {id === "inventory" && <><PartsBoard brands={referenceBrands.map(({ id, name }) => ({ id, name }))} categoryRefs={referenceFlat.map((node) => ({ id: node.id, parentId: node.parentId }))} templates={(await listAttrTemplates())} categories={referenceFlat.map((node) => ({ id: node.id, nameRu: node.nameRu, depth: node.depth }))} donors={(await listDonors())} locations={(await locationSuggestions())} makes={referenceMakes} openWizard={query.add === "1" || openNew} parts={(await listParts())} typeUsage={(await partTypeUsage())} types={partTypes} /></>}
+    {id === "inventory" && <><PartsBoard brands={referenceBrands.map(({ id, name }) => ({ id, name }))} categoryRefs={referenceFlat.map((node) => ({ id: node.id, parentId: node.parentId }))} templates={(await listAttrTemplates())} categories={referenceFlat.map((node) => ({ id: node.id, nameRu: node.nameRu, depth: node.depth }))} donors={(await listDonors())} locations={(await locationSuggestions())} makes={referenceMakes} openWizard={query.add === "1" || openNew} page={(await listPartsPage({ filter: query.filter, query: query.q, page: Number(query.page) || 1 }))} counts={(await partFilterCounts())} filter={query.filter ?? "all"} query={query.q ?? ""} typeUsage={(await partTypeUsage())} types={partTypes} /></>}
     {id === "donors" && <DonorsBoard donors={(await listDonors())} makes={referenceMakes} />}
     {id === "pages" && <SitePages pages={(await allPages())} placements={[...placements]} />}
     {id === "reference" && <><div className="admin-tabs">{referenceTabs.map((item) => <Link className={tab === item.id ? "is-active" : ""} href={`/admin/reference?tab=${item.id}`} key={item.id}>{item.label}</Link>)}</div>{tab === "categories" && <CategoryTree flat={referenceFlat} tree={(await categoryTree())} />}{tab === "types" && <PartTypes categories={referenceFlat} types={partTypes} />}{tab === "vehicles" && <VehicleTree makes={referenceMakes} />}{tab === "brands" && <Brands brands={(await listBrands())} />}</>}
@@ -84,13 +86,19 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     {(id === "money" || id === "reports") && summary && <div className="admin-grid"><div className="admin-card admin-stat"><small>Заказов</small><strong>{summary.orders}</strong></div><div className="admin-card admin-stat"><small>Сумма заказов</small><strong>{amount(summary.total)}</strong></div><div className="admin-card admin-stat"><small>Валовая прибыль по известной себестоимости</small><strong>{amount(summary.gross)}</strong><p className="admin-muted">Без расходов и стоимости доставки</p></div><div className="admin-card admin-stat"><small>Без себестоимости</small><strong>{summary.missing}</strong><p className="admin-muted">Прибыль неполная</p></div></div>}
     {id === "settings" && settings && <div className="admin-card"><h2>Контакты и условия магазина</h2><p className="admin-muted">Все цены — в рублях ПМР. Курсы ниже нужны для ввода цены в USD или EUR и для румынской версии.</p><AdminAction action="settings" fields={{}}><label className="admin-field">Телефон ПМР<input defaultValue={settings.phones.pmr} name="phonePmr" required type="tel" /></label><label className="admin-field">Телефон Молдова<input defaultValue={settings.phones.moldova} name="phoneMoldova" required type="tel" /></label><label className="admin-field">Адрес самовывоза<input defaultValue={settings.pickupAddress} name="pickupAddress" required /></label><label className="admin-field">Часы точки<input defaultValue={settings.pickupHours} name="pickupHours" required /></label><label className="admin-field">Часы оператора<input defaultValue={settings.operatorHours} name="operatorHours" required /></label><label className="admin-field">Срок возврата б/у детали, дней<input defaultValue={settings.returnDays} max="60" min="0" name="returnDays" type="number" /></label><fieldset className="admin-field admin-field-wide"><legend>Курсы: рублей ПМР за единицу валюты</legend><p className="admin-muted">Покупатель видит только рубли ПМР. USD и EUR — для ввода цены в админке, MDL — для румынской версии. Обновлено: {settings.rates?.updatedAt ? new Date(settings.rates.updatedAt).toLocaleDateString("ru-RU") : "ещё не обновлялись — стоят стартовые значения"}.</p><div className="admin-form-grid"><label className="admin-field">USD<input defaultValue={settings.rates?.usd ?? ""} inputMode="decimal" name="rateUsd" placeholder="16,50" /></label><label className="admin-field">EUR<input defaultValue={settings.rates?.eur ?? ""} inputMode="decimal" name="rateEur" placeholder="18,71" /></label><label className="admin-field">MDL<input defaultValue={settings.rates?.mdl ?? ""} inputMode="decimal" name="rateMdl" placeholder="0,8414" /></label></div></fieldset><label className="admin-field">Ссылка Viber (необязательно)<input defaultValue={settings.messengers.viber} name="viberUrl" placeholder="viber:// или https://" /></label><label className="admin-field">Ссылка Telegram (необязательно)<input defaultValue={settings.messengers.telegram} name="telegramUrl" placeholder="https://t.me/..." /></label>{(["whatsapp","instagram","youtube","messenger"] as const).map(key=><label className="admin-field" key={key}>{key}<input type="url" defaultValue={settings.socials[key]} name={`social_${key}`} placeholder="https://" /></label>)}<label className="admin-field admin-field-wide">Шапка чека<input defaultValue={settings.receipt.header} name="receiptHeader" /></label><label className="admin-field admin-field-wide">Реквизиты в чеке<textarea defaultValue={settings.receipt.requisites} name="receiptRequisites" rows={3} /></label><label className="admin-field admin-field-wide">Подпись в чеке<input defaultValue={settings.receipt.signature} name="receiptSignature" /></label><label className="admin-field admin-field-wide">Строка «Гарантия и возврат»<textarea defaultValue={settings.receipt.warranty} name="receiptWarranty" rows={3} /></label><label className="admin-field">Название второго документа<input defaultValue={settings.receipt.invoiceTitle} name="receiptInvoiceTitle" /></label><label className="admin-field">Номер фискального чека по умолчанию<input defaultValue={settings.receipt.fiscalNumber} name="receiptFiscalNumber" placeholder="Оставьте пустым, если не нужен" /></label></AdminAction><p className="admin-note">Фискальный чек и кассовый аппарат — отдельный вопрос к бухгалтеру по правилам ПМР. Сайт выдаёт товарный чек; поле для номера фискального чека есть в заказе и здесь.</p></div>}
     {id === "users" && <div className="admin-list"><StaffAccess /><div className="admin-card"><h2>Завести сотрудника отдельным логином</h2><p className="admin-muted">Нужно, если у человека нет кабинета на сайте. Пароль — не короче 12 символов.</p><AdminAction action="add-user" fields={{}}><label className="admin-field">Имя<input name="name" required /></label><label className="admin-field">Телефон<input name="phone" required type="tel" /></label><label className="admin-field">Пароль<input minLength={12} name="password" required type="password" /></label><label className="admin-field">Роль<select name="role"><option value="operator">Operator</option><option value="owner">Owner</option></select></label></AdminAction></div>{(await listUsers()).map((row) => <div className="admin-card" key={String(row.id)}><div className="admin-row"><strong>{row.name}</strong><span>{row.phone} · {row.role === "owner" ? "владелец" : "оператор"}{row.customer_id ? ` · кабинет № ${row.customer_id}` : " · отдельный логин"}</span></div><AdminAction action="role" fields={{ id: Number(row.id) }}><label className="admin-field">Роль<select defaultValue={String(row.role)} name="role"><option value="operator">Operator</option><option value="owner">Owner</option></select></label></AdminAction><AdminAction action="delete-user" fields={{ id: Number(row.id) }} submitLabel="Удалить сотрудника">{null}</AdminAction></div>)}</div>}
-    {id === "journal" && <div className="admin-list">{(await Promise.all((await listAudit()).map(async (row, index) => <div className="admin-card" key={index}><div className="admin-row"><strong>{row.actor_name} · {row.action}</strong><span className="admin-muted">{(await when(row.at))}</span></div>{row.details && <p className="admin-muted">{row.details}</p>}</div>)))}{!(await listAudit()).length && <div className="admin-card">Записей пока нет.</div>}</div>}
+    {id === "journal" && <JournalList when={when} />}
     {id === "costs" && <RecordList empty="Деталей пока нет" rows={(await listCosts()).map((row) => ({ key: String(row.id), title: String(row.name), meta: `Цена ${amount(row.price_mdl)}`, search: `${row.id} ${row.name}`, content: <AdminAction action="cost" fields={{ id: String(row.id) }}><label className="admin-field">Себестоимость руб.<input defaultValue={row.cost_mdl === null ? "" : Number(row.cost_mdl)} min="0" name="cost" required type="number" /></label></AdminAction> }))} />}
     {id === "export" && <div className="admin-card"><h2>Экспорт заказов</h2><p className="admin-muted">Выгрузка CSV доступна владельцу.</p>
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- это выгрузка файла, а не переход на страницу сайта */}
       <a className="admin-button" href="/api/staff/export">Скачать CSV</a>
     </div>}
   </AdminShell>;
+}
+
+/** П11: журнал читается один раз (раньше — дважды: для списка и для проверки «пусто»). */
+async function JournalList({ when }: { when: (value: unknown) => string }) {
+  const rows = await listAudit();
+  return <div className="admin-list">{rows.map((row, index) => <div className="admin-card" key={index}><div className="admin-row"><strong>{row.actor_name} · {row.action}</strong><span className="admin-muted">{when(row.at)}</span></div>{row.details && <p className="admin-muted">{row.details}</p>}</div>)}{!rows.length && <div className="admin-card">Записей пока нет.</div>}</div>;
 }
 
 /**

@@ -10,7 +10,8 @@ import { EmptyCatalogRequest } from "@/components/catalog/EmptyCatalogRequest";
 import { MobileCatalogFilterSheet } from "@/components/catalog/MobileCatalogFilterSheet";
 import { ProductCard } from "@/components/product/ProductCard";
 import type { HomepageData } from "@/domain/catalog";
-import { createCatalogListing, type SearchParamsRecord } from "@/lib/catalog-listing";
+import { type SearchParamsRecord } from "@/lib/catalog-listing";
+import { catalogListing } from "@/lib/catalog-sql";
 import { allow, windows } from "@/lib/rate-limit";
 import { recordSearchMiss } from "@/lib/search-misses";
 import { selectedCar } from "@/lib/selected-car";
@@ -102,7 +103,8 @@ function scopeOf(ownCategoryId?: string, categorySlug?: string) {
  */
 export async function CatalogResultsPage({ categoryName, categorySlug, homepage, intro, isSearch = false, ownCategoryId, searchParams, pathOverride }: CatalogResultsPageProps) {
   const [{ car, explicit }, makes, templates, ownIds] = await Promise.all([selectedCar(searchParams), showroomVehicles(), listAttrTemplates(), ownCategoryId ? categoryTree(ownCategoryId) : Promise.resolve(undefined)]);
-  const listing = createCatalogListing(homepage, searchParams, categorySlug, ownIds, car?.donorIds, filterableTemplates(templates));
+  // П10: фильтры, сортировка и страница — в SQL; в память попадают только 24 детали и счётчики.
+  const listing = await catalogListing(searchParams, { categorySlug, ownCategoryIds: ownIds, carDonorIds: car?.donorIds, attrTemplates: filterableTemplates(templates) }, homepage.categories);
   const pathname = pathOverride ?? (isSearch ? "/search" : `/catalog/legkovye/${categorySlug}`);
   const chips = activeChips(searchParams);
   const clearFilters = clearFiltersUrl(pathname, searchParams);

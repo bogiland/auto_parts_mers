@@ -1,4 +1,5 @@
-import { createCatalogListing, type SearchParamsRecord } from "@/lib/catalog-listing";
+import { type SearchParamsRecord } from "@/lib/catalog-listing";
+import { catalogListing } from "@/lib/catalog-sql";
 import { clientIp } from "@/lib/http";
 import { getLiveHomepage } from "@/lib/live-catalog";
 import { allow, tooMany, windows } from "@/lib/rate-limit";
@@ -25,6 +26,6 @@ export async function GET(request: Request) {
   const ownCategoryId = scope.startsWith("own:") ? scope.slice(4) : undefined;
   const categorySlug = scope.startsWith("slug:") ? scope.slice(5) : undefined;
   const [homepage, { car }, templates, ownIds] = await Promise.all([getLiveHomepage(), selectedCar(params), listAttrTemplates(), ownCategoryId ? categoryTree(ownCategoryId) : Promise.resolve(undefined)]);
-  const listing = createCatalogListing(homepage, params, categorySlug, ownIds, car?.donorIds, filterableTemplates(templates));
+  const listing = await catalogListing(params, { categorySlug, ownCategoryIds: ownIds, carDonorIds: car?.donorIds, attrTemplates: filterableTemplates(templates) }, homepage.categories);
   return Response.json({ total: listing.total }, { headers: { "Cache-Control": "no-store" } });
 }

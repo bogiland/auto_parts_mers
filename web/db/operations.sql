@@ -126,3 +126,49 @@ DROP TRIGGER IF EXISTS stock_crm ON catalog_products;
 CREATE TRIGGER stock_crm AFTER INSERT OR UPDATE OF stock ON catalog_products FOR EACH ROW EXECUTE FUNCTION stock_capture();
 UPDATE orders SET status=status WHERE NOT EXISTS(SELECT 1 FROM crm_cases WHERE order_id=orders.id);
 UPDATE inquiries SET status=status WHERE NOT EXISTS(SELECT 1 FROM crm_cases WHERE inquiry_id=inquiries.id);
+
+-- П10: версия общих данных витрины. Сайт держит в памяти настройки, категории, рейтинги, баннеры и
+-- справочники и перечитывает их, только когда версия выросла. Версию поднимает триггер на любое
+-- изменение этих таблиц — из админки, Telegram-бота, импорта или ручного SQL, — поэтому кэш
+-- не может пропустить правку. Заказы, сессии, журнал и показы рекламы сюда не входят.
+CREATE TABLE IF NOT EXISTS cache_versions (
+  key text PRIMARY KEY,
+  version bigint NOT NULL DEFAULT 0
+);
+INSERT INTO cache_versions (key) VALUES ('storefront') ON CONFLICT (key) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION bump_storefront_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE cache_versions SET version = version + 1 WHERE key = 'storefront';
+  RETURN NULL;
+END $$;
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['settings','catalog_products','part_offers','ref_categories','ref_category_redirects','ref_part_types',
+    'ref_makes','ref_models','ref_generations','ref_brands','donors','site_pages','product_redirects','ref_attr_templates',
+    'part_fitments','ref_related_categories','news_articles','product_reviews','ad_banners','ad_slot_settings','vacancies'] LOOP
+    IF to_regclass(t) IS NOT NULL THEN
+      EXECUTE format('DROP TRIGGER IF EXISTS storefront_version ON %I', t);
+      EXECUTE format('CREATE TRIGGER storefront_version AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION bump_storefront_version()', t);
+    END IF;
+  END LOOP;
+END $$;
+
+-- П11: поиск по подстроке в заказах и CRM. ILIKE '%…%' без индекса читает таблицу целиком;
+-- trigram-индексы (pg_trgm) находят совпадения по индексу. pg_trgm — доверенное расширение
+-- (PostgreSQL 13+), его может включить владелец базы без прав суперпользователя.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+-- Класс операторов берётся из схемы, где установлено расширение (на Supabase это schema extensions).
+DO $$
+DECLARE ext text;
+BEGIN
+  SELECT n.nspname INTO ext FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm';
+  EXECUTE format('CREATE INDEX IF NOT EXISTS orders_name_trgm ON orders USING gin (name %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS orders_phone_trgm ON orders USING gin (phone %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS order_items_name_trgm ON order_items USING gin (name %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS crm_clients_name_trgm ON crm_clients USING gin (name %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS crm_clients_phone_trgm ON crm_clients USING gin (phone %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS crm_clients_tags_trgm ON crm_clients USING gin (tags %I.gin_trgm_ops)', ext);
+END $$;

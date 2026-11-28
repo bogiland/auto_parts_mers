@@ -9,7 +9,7 @@ import { ImagePicker } from "@/components/admin/ImagePicker";
 import { staffCall, when } from "@/components/admin/staff-client";
 import type { VehicleMake } from "@/lib/reference-db";
 
-type Photo = { src: string; closeup: boolean; preview?: string };
+type Photo = { src: string; closeup: boolean; preview?: string; thumb?: string };
 type Donor = {
   id: string; makeId: string | null; modelId: string | null; generationId: string | null;
   make: string; model: string; generation: string; year: number | null; engine: string; mileage: number | null;
@@ -57,7 +57,7 @@ export function DonorsBoard({ donors, makes }: { donors: Donor[]; makes: Vehicle
         <span className="admin-part-photo">
           {donor.photos.length
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img alt="" src={donor.photos[0].preview || donor.photos[0].src} />
+            ? <img alt="" decoding="async" height={48} loading="lazy" src={donor.photos[0].thumb || donor.photos[0].preview || donor.photos[0].src} width={48} />
             : <span className="admin-part-nophoto">нет фото</span>}
         </span>
         <div className="admin-tree-name">
@@ -90,7 +90,7 @@ export function DonorsBoard({ donors, makes }: { donors: Donor[]; makes: Vehicle
         <datalist id="donor-makes">{makes.map((make) => <option key={make.id} value={make.name} />)}</datalist>
         {draft.photos.length > 0 && <div className="admin-gallery-grid">{draft.photos.map((photo, index) => <figure className="admin-gallery-item" key={photo.src}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img alt="" src={photo.preview || photo.src} />
+          <img alt="" decoding="async" height={160} loading="lazy" src={photo.preview || photo.src} width={160} />
           <figcaption><button aria-label="Удалить фото" className="admin-icon-button" onClick={() => setDraft({ ...draft, photos: draft.photos.filter((_, position) => position !== index) })} type="button"><Trash size={14} /></button></figcaption>
         </figure>)}</div>}
         {draft.photos.length < 8 && <ImagePicker label="Фото машины" onChange={(next) => { const src = next.donor; if (src) setDraft({ ...draft, photos: [...draft.photos, { src, closeup: false, preview: next.preview ?? "" }] }); }} presets={["donor"]} previewPreset="part-preview" value={{}} />}

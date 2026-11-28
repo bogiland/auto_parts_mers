@@ -6,4 +6,4 @@ import {ReviewsBlock} from '@/components/reviews/ReviewsBlock';
 import {getLiveHomepage} from '@/lib/live-catalog';
 import {findPage} from '@/lib/pages-db';
 export const dynamic='force-dynamic';
-export default async function Page(){if(!await findPage('reviews'))notFound();const home=await getLiveHomepage({ includeInventory: false });return <><SiteHeader hours={home.hours} phone={home.phone}/><main className="container-site py-8"><p className="text-meta text-ink-2"><Link href="/">Главная</Link> / Отзывы</p><div className="mt-6"><ReviewsBlock/></div></main><SiteFooter/></>}
+export default async function Page(){if(!await findPage('reviews'))notFound();const home=await getLiveHomepage();return <><SiteHeader hours={home.hours} phone={home.phone}/><main className="container-site py-8"><p className="text-meta text-ink-2"><Link href="/">Главная</Link> / Отзывы</p><div className="mt-6"><ReviewsBlock/></div></main><SiteFooter/></>}

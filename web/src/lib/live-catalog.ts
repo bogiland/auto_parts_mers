@@ -3,8 +3,9 @@ import "server-only";
 import { categoryBasePath, categoryHref } from "@/data/directions.seed";
 import { getHomepage } from "@/lib/catalog-gateway";
 import { getCheckoutCatalog, getSettings } from "@/lib/checkout-db";
+import { cache } from "react";
 import { publicCategories } from "@/lib/reference-db";
-import { conditionLabel, publicParts, type PartRow } from "@/lib/parts-db";
+import { conditionLabel, type PartRow } from "@/lib/parts-db";
 import type { Category, Product } from "@/domain/catalog";
 import { rating,ratings } from "@/lib/reviews";
 
@@ -38,11 +39,17 @@ const placeholder = "/images/no-photo.png";
 
 /** Деталь из склада в том виде, в котором её показывает витрина. */
 export async function toStoreProduct(part: PartRow): Promise<Product> {
-  const [settings, summary] = await Promise.all([getSettings(), rating(part.id)]);
-  return mapStoreProduct(part, settings.rubPerMdl, summary);
+  return mapStoreProduct(part, null, await rating(part.id));
 }
 
-function mapStoreProduct(part: PartRow, rate: number | null, summary?: { average: number; count: number } | null): Product {
+/** Много деталей сразу: рейтинги читаются один раз, а не на каждую карточку (страница донора, статья). */
+export async function toStoreProducts(parts: PartRow[]): Promise<Product[]> {
+  if (!parts.length) return [];
+  const summary = await ratings();
+  return parts.map((part) => mapStoreProduct(part, null, summary.get(part.id)));
+}
+
+export function mapStoreProduct(part: PartRow, rate: number | null, summary?: { average: number; count: number } | null): Product {
   const cover = part.photos[0]?.preview || part.photos[0]?.src || "";
   return {
     id: part.id,
@@ -78,13 +85,17 @@ function mapStoreProduct(part: PartRow, rate: number | null, summary?: { average
   };
 }
 
-export async function getLiveHomepage({ includeInventory = true }: { includeInventory?: boolean } = {}) {
+/**
+ * Общее для страниц витрины: шапка (телефон, часы), категории и стартовые подборки с живыми ценами и остатками.
+ * Склад целиком больше не читается (П10): выдача, главная, карточка и корзина берут свои детали
+ * отдельными запросами с LIMIT (catalog-sql.ts). Один раз на запрос — шапка и страница делят результат.
+ */
+export const getLiveHomepage = cache(async () => {
   const [homepage, settings, summary] = await Promise.all([getHomepage(), getSettings(), ratings()]);
   const ids = [...new Set([...homepage.popularProducts, ...homepage.recommendedProducts].map(({ id }) => id))];
-  const [checkoutProducts, categories, inventory] = await Promise.all([
-    getCheckoutCatalog({ ids, rate: settings.rubPerMdl }),
+  const [checkoutProducts, categories] = await Promise.all([
+    getCheckoutCatalog({ ids }),
     liveCategories(homepage.categories),
-    includeInventory ? publicParts() : [],
   ]);
   const current = new Map(checkoutProducts.map((product) => [product.id, product]));
   const live = (product: Product): Product => {
@@ -96,10 +107,10 @@ export async function getLiveHomepage({ includeInventory = true }: { includeInve
   return {
     ...homepage,
     categories,
-    liveProducts: inventory.map((part) => mapStoreProduct(part, settings.rubPerMdl, summary.get(part.id))),
+    liveProducts: [] as Product[],
     phone: settings.phones.moldova,
     hours: settings.operatorHours,
     popularProducts: homepage.popularProducts.map(live),
     recommendedProducts: homepage.recommendedProducts.map(live),
   };
-}
+});

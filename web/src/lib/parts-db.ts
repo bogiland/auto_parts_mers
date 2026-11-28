@@ -1,4 +1,4 @@
-import { legacyQuery, one, transaction } from "@/lib/db";
+import { legacyQuery, many, one, transaction } from "@/lib/db";
 import "server-only";
 
 import { randomBytes } from "node:crypto";
@@ -13,6 +13,7 @@ import { categoryPath, listAttrTemplates } from "@/lib/attributes-db";
 import { isDemoTag, notDemo, showDemo } from "@/lib/demo";
 
 type Row = Record<string, string | number | null>;
+export type PartDbRow = Row;
 
 const now = () => new Date().toISOString();
 const newId = (prefix: string) => `${prefix}-${randomBytes(6).toString("hex")}`;
@@ -180,7 +181,7 @@ export type PartRow = {
   donor: { make: string; model: string; generation: string; year: number | null; engine: string } | null;
 };
 
-function toPart(row: Row): PartRow {
+export function toPart(row: Row): PartRow {
   return {
     id: String(row.id), sku: String(row.sku ?? ""), oem: String(row.oem_number ?? ""), nameRu: String(row.name), nameRo: String(row.name_ro ?? ""),
     slug: String(row.slug ?? ""), priceMdl: row.price_mdl === null ? null : Number(row.price_mdl),
@@ -210,14 +211,71 @@ function jsonArray(value: unknown): unknown[] {
   return [];
 }
 
-const partSelect = `SELECT p.*, (SELECT b.name FROM ref_brands b WHERE b.id = p.brand_id) AS brand_name, (SELECT CASE WHEN d.id IS NULL THEN '' ELSE
-    trim(d.make || ' ' || d.model || ' ' || d.generation || ' ' || COALESCE(d.year::text,'')) END
-  FROM donors d WHERE d.id=p.donor_id) AS donor_title,
+/** Откуда берётся деталь: бренд, донор и тип одной выборкой. Общий кусок для карточки, админки и выдачи (П10). */
+export const partFrom = `FROM catalog_products p LEFT JOIN ref_brands b ON b.id = p.brand_id
+  LEFT JOIN donors d2 ON d2.id = p.donor_id LEFT JOIN ref_part_types t ON t.id = p.part_type_id`;
+/** Название донора, как его видит покупатель: «Mercedes-Benz E-класс W212 2013». */
+export const donorTitleSql = `CASE WHEN d2.id IS NULL THEN '' ELSE trim(d2.make || ' ' || d2.model || ' ' || d2.generation || ' ' || COALESCE(d2.year::text,'')) END`;
+export const partColumns = `p.*, b.name AS brand_name, ${donorTitleSql} AS donor_title,
   d2.make AS donor_make, d2.model AS donor_model, d2.generation AS donor_generation, d2.year AS donor_year, d2.engine AS donor_engine,
-  t.name_ru AS type_name, t.return_restricted AS type_return, t.consumable AS type_consumable
-  FROM catalog_products p LEFT JOIN donors d2 ON d2.id = p.donor_id LEFT JOIN ref_part_types t ON t.id = p.part_type_id`;
+  t.name_ru AS type_name, t.return_restricted AS type_return, t.consumable AS type_consumable`;
+const partSelect = `SELECT ${partColumns} ${partFrom}`;
 
 export type PartFilter = "all" | "no_photo" | "no_price" | "no_ro" | "no_stock" | "stale";
+
+/**
+ * П11: одна формула для фильтров списка деталей и для дашборда. Раньше дашборд считал «без фото»
+ * по photos_json = '[]' среди видимых деталей (9), а список — по разобранным фото, где условные
+ * картинки демонабора — не фото (34). Теперь оба считают одним SQL-выражением по всем деталям склада.
+ */
+const photoSrcSql = "COALESCE(CASE jsonb_typeof(e.v) WHEN 'string' THEN e.v #>> '{}' ELSE e.v ->> 'src' END, '')";
+export const partFilterSql: Record<Exclude<PartFilter, "all">, string> = {
+  no_photo: `NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN p.photos_json ~ '^\\s*\\[' THEN p.photos_json::jsonb ELSE '[]'::jsonb END) AS e(v)
+    WHERE ${photoSrcSql} <> '' AND ${photoSrcSql} <> '/images/products/neutral-placeholder.png' AND ${photoSrcSql} !~ '^/demo/[a-z-]+\\.svg$')`,
+  no_price: "(COALESCE(p.price_mode, '') <> 'fixed' OR p.price_mdl IS NULL)",
+  no_ro: "COALESCE(p.name_ro, '') = ''",
+  no_stock: "p.stock = 0",
+  stale: "(NULLIF(p.sold_at, '') IS NULL OR NULLIF(p.sold_at, '')::timestamptz < now() - interval '90 days')",
+};
+const partFilterIds = Object.keys(partFilterSql) as Exclude<PartFilter, "all">[];
+
+/** Счётчики всех фильтров одной выборкой (COUNT FILTER) — для вкладок списка и для дашборда. */
+export async function partFilterCounts(): Promise<Record<PartFilter, number>> {
+  const row = await one<Record<string, number>>(`SELECT COUNT(*)::int AS "all", ${partFilterIds.map((id) => `COUNT(*) FILTER (WHERE ${partFilterSql[id]})::int AS ${id}`).join(", ")} FROM catalog_products p`);
+  return Object.fromEntries((["all", ...partFilterIds] as PartFilter[]).map((id) => [id, Number(row?.[id] ?? 0)])) as Record<PartFilter, number>;
+}
+
+/** Строка списка деталей: только то, что видно в строке, и миниатюра. Остальное — при открытии детали. */
+export type PartListRow = { id: string; sku: string; nameRu: string; priceMdl: number | null; priceMode: string; stock: number; condition: string; location: string; donorTitle: string; hidden: boolean; photo: string | null };
+
+/**
+ * П11: страница списка деталей. Поиск и фильтр — в SQL до LIMIT, поэтому находится любая деталь склада,
+ * а не только из последних 500, как раньше. В браузер уходит одна страница строк.
+ */
+export async function listPartsPage({ filter = "all", query = "", page = 1, pageSize = 40 }: { filter?: string; query?: string; page?: number; pageSize?: number }) {
+  const values: unknown[] = [];
+  const conditions: string[] = [];
+  if (filter in partFilterSql) conditions.push(partFilterSql[filter as Exclude<PartFilter, "all">]);
+  const text = query.trim().toLowerCase().slice(0, 100);
+  if (text) { values.push(text); conditions.push(`strpos(lower(concat_ws(' ', p.sku, p.oem_number, p.name, p.name_ro, ${donorTitleSql}, p.location)), $${values.length}) > 0`); }
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const size = Math.max(10, Math.min(pageSize, 100));
+  const total = Number((await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM catalog_products p LEFT JOIN donors d2 ON d2.id = p.donor_id ${where}`, values))?.n ?? 0);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  const rows = await many<Row>(`SELECT p.id, p.sku, p.name, p.price_mdl, p.price_mode, p.stock, p.condition, p.location, p.hidden, p.photos_json, ${donorTitleSql} AS donor_title
+    FROM catalog_products p LEFT JOIN donors d2 ON d2.id = p.donor_id ${where}
+    ORDER BY COALESCE(p.created_at, '') DESC, p.name LIMIT ${size} OFFSET ${(current - 1) * size}`, values);
+  const list: PartListRow[] = rows.map((row) => {
+    const photo = parsePhotos(row.photos_json)[0];
+    return {
+      id: String(row.id), sku: String(row.sku ?? ""), nameRu: String(row.name), priceMdl: row.price_mdl === null ? null : Number(row.price_mdl),
+      priceMode: String(row.price_mode ?? "fixed"), stock: Number(row.stock ?? 0), condition: String(row.condition ?? ""), location: String(row.location ?? ""),
+      donorTitle: String(row.donor_title ?? ""), hidden: Number(row.hidden) === 1, photo: photo ? photo.thumb || photo.preview || photo.src : null,
+    };
+  });
+  return { rows: list, total, page: current, pages, pageSize: size };
+}
 
 export async function listParts(filter: PartFilter = "all", query = ""): Promise<PartRow[]> {
   const rows = (await legacyQuery.all<Row>(`${partSelect} ORDER BY COALESCE(p.created_at,'') DESC, p.name LIMIT 500`, [])).map(toPart);
@@ -425,6 +483,11 @@ export async function locationSuggestions(): Promise<string[]> {
 /** Детали, заведённые владельцем: попадают в каталог и на страницу донора. Скрытые не показываются. */
 export async function publicParts(): Promise<PartRow[]> {
   return (await legacyQuery.all<Row>(`${partSelect} WHERE COALESCE(p.hidden,0)=0 AND p.sku IS NOT NULL AND ${notDemo("p")} ORDER BY COALESCE(p.created_at,'') DESC`, [])).map(toPart);
+}
+
+/** Только адреса деталей — для карты сайта: без фото, характеристик и доноров (П10). */
+export async function publicPartIds(): Promise<string[]> {
+  return (await legacyQuery.all<Row>(`SELECT p.id FROM catalog_products p WHERE COALESCE(p.hidden,0)=0 AND p.sku IS NOT NULL AND ${notDemo("p")} ORDER BY COALESCE(p.created_at,'') DESC`, [])).map((row) => String(row.id));
 }
 
 export type PublicDonor = Omit<Donor, "parts"> & { parts: PartRow[] };

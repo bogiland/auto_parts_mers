@@ -6,7 +6,7 @@ import { DonorRequest } from "@/components/donors/DonorRequest";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { ProductCard } from "@/components/product/ProductCard";
-import { getLiveHomepage, toStoreProduct } from "@/lib/live-catalog";
+import { getLiveHomepage, toStoreProducts } from "@/lib/live-catalog";
 import { donorTitle, publicDonor } from "@/lib/parts-db";
 
 type Props = { params: Promise<{ id: string }> };
@@ -66,7 +66,7 @@ export default async function DonorPage({ params }: Props) {
       <section className="min-w-0">
         <h2 className="text-section font-bold text-ink">Детали с этой машины</h2>
         {available.length
-          ? <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-3 desktop:grid-cols-4">{(await Promise.all(available.map(async (part) => <ProductCard key={part.id} product={(await toStoreProduct(part))} />)))}</div>
+          ? <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-3 desktop:grid-cols-4">{(await toStoreProducts(available)).map((product) => <ProductCard key={product.id} product={product} />)}</div>
           : <p className="mt-2 text-body text-ink-2">Сейчас с этой машины ничего не выложено. Напишите, что нужно — посмотрим на месте.</p>}
         {sold.length > 0 && <p className="mt-4 text-meta text-ink-2">Ещё {sold.length} дет. с этой машины уже проданы — их страницы остаются открытыми.</p>}
       </section>

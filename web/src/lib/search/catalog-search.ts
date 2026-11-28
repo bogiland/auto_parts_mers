@@ -1,3 +1,4 @@
+import { searchCandidates, visibleBrandNames } from "@/lib/catalog-sql";
 import { getLiveHomepage } from "@/lib/live-catalog";
 import type { Product } from "@/domain/catalog";
 
@@ -50,9 +51,16 @@ function uniqueBySku(items: Product[]) {
 
 export async function searchCatalog(query: string) {
   // Подсказки ищут по тому же складу, что и выдача: детали из админки, а не только демонабор.
-  const homepage = await getLiveHomepage();
+  // П10: кандидаты выбирает база (любое слово запроса или номер), весь склад в память не читается.
+  // Порядок и отбор — прежние: productScore ниже.
   const parsed = parseQuery(query);
-  const products = uniqueBySku([...(homepage.liveProducts ?? []), ...homepage.popularProducts, ...homepage.recommendedProducts]);
+  const searchedForCandidates = parsed.text || parsed.normalized;
+  const [homepage, candidates, brandNames] = await Promise.all([
+    getLiveHomepage(),
+    searchCandidates(searchTokens(searchedForCandidates), normalizeArticle(searchedForCandidates)),
+    visibleBrandNames(),
+  ]);
+  const products = uniqueBySku([...candidates, ...homepage.popularProducts, ...homepage.recommendedProducts]);
   const categories: SearchCategory[] = homepage.categories.map((category) => ({
     name: category.name,
     path: `Запчасти / ${category.name}`,
@@ -70,7 +78,7 @@ export async function searchCatalog(query: string) {
     .filter((item) => item.score > 0)
     .sort((left, right) => right.score - left.score)
     .map(({ category }) => category);
-  const brands: SearchBrand[] = [...new Set(products.map((product) => product.brand))]
+  const brands: SearchBrand[] = [...new Set([...brandNames, ...homepage.popularProducts.map((product) => product.brand)])]
     .filter((brand) => containsEveryToken(brand, searchedText))
     .map((name) => ({ name, slug: normalizeQuery(name).replace(/\s+/g, "-") }));
 

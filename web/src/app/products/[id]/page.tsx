@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 
 import { SiteHeader } from "@/components/header/SiteHeader";
@@ -7,6 +8,7 @@ import { ProductDetails, type CardFacts } from "@/components/product/ProductDeta
 import { ProductRail } from "@/components/product/ProductRail";
 import { SectionHeader } from "@/components/ui/section-header";
 import { getHomepage } from "@/lib/catalog-gateway";
+import { relatedProducts } from "@/lib/catalog-sql";
 import { getLiveHomepage, toStoreProduct } from "@/lib/live-catalog";
 import { partByPublicId, productRedirect } from "@/lib/parts-db";
 import { ReviewsBlock } from "@/components/reviews/ReviewsBlock";
@@ -21,6 +23,9 @@ import { categoryBasePath } from "@/data/directions.seed";
 import { donorsOf, showroomVehicles, vehicleSlug } from "@/lib/vehicles-db";
 import type { Product } from "@/domain/catalog";
 
+// Одна деталь по ID — один запрос на страницу: заголовок (generateMetadata) и сама страница делят результат.
+const partForPage = cache(partByPublicId);
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -32,7 +37,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/products/[id]">) {
   const { id } = await params;
   const homepage = await getHomepage();
-  const own = (await partByPublicId(id));
+  const own = (await partForPage(id));
   const product = [...homepage.popularProducts, ...homepage.recommendedProducts].find((item) => item.id === id);
   const name = own && !own.hidden ? own.nameRu : product?.name;
   return { title: name ? `${name} — NAA.md` : "Товар не найден — NAA.md" };
@@ -51,7 +56,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
   const starters = [...homepage.popularProducts, ...homepage.recommendedProducts];
   // Склад — единственный источник: если деталь заведена в базе, карточка берёт данные оттуда
   // (тип, характеристики, донор, состояние). Стартовая витрина — только запасной вариант.
-  const own = (await partByPublicId(id));
+  const own = (await partForPage(id));
   // Демо-деталь на боевом сервере (NAA_SHOW_DEMO не задан) не открывается — как скрытая.
   const product: Product | undefined = own && !own.hidden && own.sku && (showDemo() || !own.demo) ? await toStoreProduct(own) : starters.find((item) => item.id === id || item.sku === id);
 
@@ -90,13 +95,13 @@ export default async function ProductPage({ params }: PageProps<"/products/[id]"
     if (!make || !model) return null;
     return { label: [make.name, model.name, generation?.name !== model.name ? generation?.name : ""].filter(Boolean).join(" "), donorIds: donorsOf(make, model.slug, generation?.slug), slug: [make.slug, model.slug, generation?.slug].filter(Boolean).join("/") };
   })() : null);
-  const live = (homepage.liveProducts ?? []).filter((item) => item.id !== product.id && (item.stock ?? 0) > 0);
-  const sameDonor = own?.donorId ? live.filter((item) => item.donorId === own.donorId).slice(0, 12) : [];
-  const sameCategory = own?.categoryId
-    ? live.filter((item) => item.categoryId === own.categoryId && !sameDonor.includes(item) && (!targetCar || (item.donorId && targetCar.donorIds.includes(item.donorId)))).slice(0, 12)
-    : [];
+  // П10: похожие — отдельными запросами с LIMIT 6, а не выборкой из всего склада.
+  const sameDonor = own?.donorId ? await relatedProducts({ exclude: [product.id], donorId: own.donorId, limit: 6 }) : [];
   // Сопутствующие разделы: к диску — колодки и датчики, к маслу — фильтры.
-  const related = await relatedCategories(path);
+  const [sameCategory, related] = await Promise.all([
+    own?.categoryId ? relatedProducts({ exclude: [product.id, ...sameDonor.map((item) => item.id)], categoryId: own.categoryId, donorIds: targetCar?.donorIds, limit: 6 }) : Promise.resolve([]),
+    relatedCategories(path),
+  ]);
   const carQuery = targetCar ? `?car=${encodeURIComponent(targetCar.slug)}` : "";
 
   return (

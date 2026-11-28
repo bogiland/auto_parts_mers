@@ -1,4 +1,4 @@
-import { legacyQuery, transaction } from "@/lib/db";
+import { legacyQuery, many, transaction } from "@/lib/db";
 import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
@@ -61,13 +61,41 @@ function minutesWaiting(status: string, createdAt: string) {
 export async function listOrderRows(): Promise<OrderListRow[]> {
   const rows = (await legacyQuery.all<Row>(`SELECT o.*, (SELECT group_concat(name || ' × ' || quantity, ', ') FROM order_items WHERE order_id=o.id) AS summary
     FROM orders o ORDER BY CASE WHEN o.status='received' THEN 0 ELSE 1 END, o.id DESC LIMIT 300`, []));
-  return rows.map((row) => ({
+  return rows.map(toOrderListRow);
+}
+
+/**
+ * П11: поиск заказа по всей базе, а не среди последних 300 в браузере. Номер — точное совпадение,
+ * имя, телефон и деталь — подстрока: ILIKE идёт по trigram-индексам (pg_trgm, db/operations.sql),
+ * поэтому не читает таблицу целиком. Телефон в ответе по-прежнему скрыт.
+ */
+export async function searchOrderRows(query: string): Promise<OrderListRow[]> {
+  const text = query.trim().slice(0, 100);
+  if (text.length < 2) return [];
+  const like = `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  const digits = text.replace(/\D/g, "");
+  // Номер заказа — точно по ключу; имя, телефон и деталь — каждое своим запросом по своему trigram-индексу.
+  // UNION вместо OR: с OR планировщик не может взять индексы и читает таблицу целиком.
+  const number = /^\d{1,9}$/.test(text) ? Number(text) - 1000 : -1;
+  const rows = await many<Row>(`SELECT o.*, (SELECT string_agg(name || ' × ' || quantity, ', ') FROM order_items WHERE order_id = o.id) AS summary
+    FROM orders o
+    WHERE o.id IN (
+      SELECT id FROM orders WHERE id = $1
+      UNION SELECT id FROM orders WHERE name ILIKE $2
+      UNION SELECT id FROM orders WHERE length($3) >= 3 AND phone LIKE '%' || $3 || '%'
+      UNION SELECT order_id FROM order_items WHERE name ILIKE $2)
+    ORDER BY o.id DESC LIMIT 100`, [number, like, digits]);
+  return rows.map(toOrderListRow);
+}
+
+function toOrderListRow(row: Row): OrderListRow {
+  return ({
     id: Number(row.id), number: Number(row.id) + 1000, token: String(row.token), status: String(row.status),
     createdAt: String(row.created_at), name: String(row.name), phoneMasked: maskPhone(String(row.phone)),
     totalMdl: Number(row.total_mdl), deliveryCostMdl: Number(row.delivery_cost_mdl ?? 0),
     deliveryTitle: String(row.delivery_title), source: String(row.source ?? "site"), summary: String(row.summary ?? ""),
     waitingMinutes: minutesWaiting(String(row.status), String(row.created_at)), version: Number(row.version ?? 1),
-  }));
+  });
 }
 
 export type OrderDetail = OrderListRow & {

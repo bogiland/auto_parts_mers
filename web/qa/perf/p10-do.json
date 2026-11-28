@@ -1,0 +1,246 @@
+[
+  {
+    "label": "do",
+    "count": 30,
+    "name": "Главная",
+    "path": "/",
+    "status": 200,
+    "ms": 41,
+    "queries": 46,
+    "html": 202779,
+    "afterLoad": 35,
+    "apiAfterLoad": [
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 192,
+    "totalKb": 376,
+    "imgKb": 20,
+    "cls": 0
+  },
+  {
+    "label": "do",
+    "count": 30,
+    "name": "Каталог: все",
+    "path": "/catalog/legkovye/all",
+    "status": 200,
+    "ms": 48,
+    "queries": 50,
+    "html": 222232,
+    "afterLoad": 53,
+    "apiAfterLoad": [
+      "/api/ads",
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 194,
+    "totalKb": 453,
+    "imgKb": 96,
+    "cls": 0
+  },
+  {
+    "label": "do",
+    "count": 30,
+    "name": "Каталог: страница 3, цена ↑",
+    "path": "/catalog/legkovye/all?sort=price_asc&page=3",
+    "status": 200,
+    "ms": 39,
+    "queries": 50,
+    "html": 202903,
+    "afterLoad": 47,
+    "apiAfterLoad": [
+      "/api/ads",
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 194,
+    "totalKb": 422,
+    "imgKb": 72,
+    "cls": 0
+  },
+  {
+    "label": "do",
+    "count": 30,
+    "name": "Поиск «диск»",
+    "path": "/search?q=%D0%B4%D0%B8%D1%81%D0%BA",
+    "status": 200,
+    "ms": 29,
+    "queries": 45,
+    "html": 128893,
+    "afterLoad": 30,
+    "apiAfterLoad": [
+      "/api/ads",
+      "/api/ads",
+      "/api/search/suggest",
+      "/api/search/suggest",
+      "/api/search/suggest"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 188,
+    "totalKb": 339,
+    "imgKb": 18,
+    "cls": 0
+  },
+  {
+    "label": "do",
+    "count": 30,
+    "name": "Карточка детали",
+    "path": "/products/p10-perf-0001",
+    "status": 200,
+    "ms": 37,
+    "queries": 56,
+    "html": 154698,
+    "afterLoad": 27,
+    "apiAfterLoad": [
+      "/api/ads",
+      "/api/reviews",
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 190,
+    "totalKb": 348,
+    "imgKb": 2,
+    "cls": 0.001
+  },
+  {
+    "label": "do",
+    "count": 30,
+    "name": "Корзина",
+    "path": "/cart",
+    "status": 200,
+    "ms": 28,
+    "queries": 43,
+    "html": 131369,
+    "afterLoad": 21,
+    "apiAfterLoad": [
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 151,
+    "totalKb": 283,
+    "imgKb": 0,
+    "cls": 0.072
+  },
+  {
+    "label": "do",
+    "count": 1000,
+    "name": "Главная",
+    "path": "/",
+    "status": 200,
+    "ms": 46,
+    "queries": 46,
+    "html": 263478,
+    "afterLoad": 38,
+    "apiAfterLoad": [
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 192,
+    "totalKb": 385,
+    "imgKb": 20,
+    "cls": 0
+  },
+  {
+    "label": "do",
+    "count": 1000,
+    "name": "Каталог: все",
+    "path": "/catalog/legkovye/all",
+    "status": 200,
+    "ms": 69,
+    "queries": 50,
+    "html": 244921,
+    "afterLoad": 55,
+    "apiAfterLoad": [
+      "/api/ads",
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 194,
+    "totalKb": 457,
+    "imgKb": 96,
+    "cls": 0
+  },
+  {
+    "label": "do",
+    "count": 1000,
+    "name": "Каталог: страница 3, цена ↑",
+    "path": "/catalog/legkovye/all?sort=price_asc&page=3",
+    "status": 200,
+    "ms": 64,
+    "queries": 50,
+    "html": 253336,
+    "afterLoad": 55,
+    "apiAfterLoad": [
+      "/api/ads",
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 194,
+    "totalKb": 363,
+    "imgKb": 2,
+    "cls": 0
+  },
+  {
+    "label": "do",
+    "count": 1000,
+    "name": "Поиск «диск»",
+    "path": "/search?q=%D0%B4%D0%B8%D1%81%D0%BA",
+    "status": 200,
+    "ms": 76,
+    "queries": 45,
+    "html": 241267,
+    "afterLoad": 56,
+    "apiAfterLoad": [
+      "/api/ads",
+      "/api/ads",
+      "/api/search/suggest",
+      "/api/search/suggest",
+      "/api/search/suggest"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 188,
+    "totalKb": 372,
+    "imgKb": 21,
+    "cls": 0
+  },
+  {
+    "label": "do",
+    "count": 1000,
+    "name": "Карточка детали",
+    "path": "/products/p10-perf-0001",
+    "status": 200,
+    "ms": 54,
+    "queries": 56,
+    "html": 182473,
+    "afterLoad": 26,
+    "apiAfterLoad": [
+      "/api/ads",
+      "/api/reviews",
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 190,
+    "totalKb": 348,
+    "imgKb": 2,
+    "cls": 0.001
+  },
+  {
+    "label": "do",
+    "count": 1000,
+    "name": "Корзина",
+    "path": "/cart",
+    "status": 200,
+    "ms": 83,
+    "queries": 43,
+    "html": 876293,
+    "afterLoad": 21,
+    "apiAfterLoad": [
+      "/api/ads"
+    ],
+    "settingsCalls": 0,
+    "jsKb": 151,
+    "totalKb": 321,
+    "imgKb": 0,
+    "cls": 0.072
+  }
+]

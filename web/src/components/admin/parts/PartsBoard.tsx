@@ -1,13 +1,17 @@
 "use client";
 // Список деталей: быстрые действия прямо в строке и фильтры на то, что чаще всего забывают заполнить.
 
+import Image from "next/image";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, History, Minus, Pencil, Trash, Undo2, X } from "lucide-react";
-import { ImagePicker } from "@/components/admin/ImagePicker";
 import { money, staffCall, when } from "@/components/admin/staff-client";
-import { AddPartWizard } from "./AddPartWizard";
+import type { PartListRow } from "@/lib/parts-db";
+// П11: мастер добавления и загрузчик фото тяжёлые — грузятся, когда их открыли, а не со списком.
+const ImagePicker = dynamic(() => import("@/components/admin/ImagePicker").then((module) => module.ImagePicker), { ssr: false });
+const AddPartWizard = dynamic(() => import("./AddPartWizard").then((module) => module.AddPartWizard), { ssr: false });
 import type { PartType, VehicleMake } from "@/lib/reference-db";
 import type { AttrTemplate, Attrs } from "@/lib/attributes";
 import { AttributeFields, crossToText, draftFrom, fieldsFor, type AttrDraft, type CategoryRef } from "./AttributeFields";
@@ -45,16 +49,46 @@ const filters = [
   { id: "stale", label: "Давно не продавалась" },
 ] as const;
 
-const staleBefore = Date.now() - 90 * 24 * 60 * 60 * 1000;
+type PartsPage = { rows: PartListRow[]; total: number; page: number; pages: number; pageSize: number };
 
-export function PartsBoard({ parts, types, categories, donors, makes, locations, typeUsage, openWizard = false, templates = [], brands = [], categoryRefs = [] }: {
-  parts: Part[]; types: PartType[]; categories: Category[]; donors: Donor[]; makes: VehicleMake[];
+/**
+ * П11: список деталей приходит страницами по 40 строк: поиск и фильтр выполняет сервер (SQL до LIMIT),
+ * поэтому находится любая деталь склада. Фильтр, поиск и страница — в адресе: ссылкой можно поделиться,
+ * «Назад» возвращает к тому же списку. В строке — только нужное и миниатюра 48 px; полная деталь
+ * загружается, когда её открыли.
+ */
+export function PartsBoard({ page, counts, filter, query: initialQuery, types, categories, donors, makes, locations, typeUsage, openWizard = false, templates = [], brands = [], categoryRefs = [] }: {
+  page: PartsPage; counts: Record<string, number>; filter: string; query: string; types: PartType[]; categories: Category[]; donors: Donor[]; makes: VehicleMake[];
   locations: string[]; typeUsage: Record<string, number>; openWizard?: boolean;
   templates?: AttrTemplate[]; brands?: { id: string; name: string }[]; categoryRefs?: CategoryRef[];
 }) {
   const router = useRouter();
-  const [filter, setFilter] = useState<string>("all");
-  const [query, setQuery] = useState("");
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [query, setQuery] = useState(initialQuery);
+  const typing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function go(next: { filter?: string; q?: string; page?: number }) {
+    const params = new URLSearchParams(searchParams.toString());
+    for (const [key, value] of Object.entries(next)) {
+      if (value === undefined || value === "" || (key === "filter" && value === "all") || (key === "page" && value === 1)) params.delete(key); else params.set(key, String(value));
+    }
+    if (next.filter !== undefined || next.q !== undefined) params.delete("page");
+    router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
+  }
+  function search(value: string) {
+    setQuery(value);
+    if (typing.current) clearTimeout(typing.current);
+    typing.current = setTimeout(() => go({ q: value.trim() }), 300);
+  }
+  async function open(id: string, withMoves: boolean) {
+    setError("");
+    try {
+      const [detail, history] = await Promise.all([staffCall<{ part: Part | null }>("parts", { action: "part-detail", id }), withMoves ? staffCall<{ moves: Move[] }>("parts", { action: "stock-moves", id }) : Promise.resolve(null)]);
+      if (!detail.part) { setError("Деталь не найдена."); return; }
+      setMoves(history?.moves ?? null);
+      setEdit(detail.part);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось открыть деталь"); }
+  }
   const [wizard, setWizard] = useState(openWizard);
   const [edit, setEdit] = useState<Part | null>(null);
   const [moves, setMoves] = useState<Move[] | null>(null);
@@ -62,16 +96,8 @@ export function PartsBoard({ parts, types, categories, donors, makes, locations,
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const matches = (part: Part) => {
-    if (filter === "no_photo") return !part.photos.length;
-    if (filter === "no_price") return part.priceMode !== "fixed" || part.priceMdl === null;
-    if (filter === "no_ro") return !part.nameRo;
-    if (filter === "no_stock") return part.stock === 0;
-    if (filter === "stale") return !part.soldAt || new Date(part.soldAt).getTime() < staleBefore;
-    return true;
-  };
-  const text = query.trim().toLowerCase();
-  const visible = parts.filter((part) => matches(part) && (!text || `${part.sku} ${part.oem} ${part.nameRu} ${part.nameRo} ${part.donorTitle} ${part.location}`.toLowerCase().includes(text)));
+  const visible = page.rows;
+  const text = initialQuery.trim();
 
   async function run(body: Record<string, unknown>, success: string) {
     setBusy(true); setError(""); setNotice("");
@@ -80,31 +106,22 @@ export function PartsBoard({ parts, types, categories, donors, makes, locations,
     finally { setBusy(false); }
   }
 
-  const count = (id: string) => (id === "all" ? parts.length : parts.filter((part) => {
-    if (id === "no_photo") return !part.photos.length;
-    if (id === "no_price") return part.priceMode !== "fixed" || part.priceMdl === null;
-    if (id === "no_ro") return !part.nameRo;
-    if (id === "no_stock") return part.stock === 0;
-    if (id === "stale") return !part.soldAt || new Date(part.soldAt).getTime() < staleBefore;
-    return true;
-  }).length);
+  const count = (id: string) => counts[id] ?? 0;
 
   return <>
     <div className="admin-row">
-      <div className="admin-tabs">{filters.map((item) => <button className={filter === item.id ? "is-active" : ""} key={item.id} onClick={() => setFilter(item.id)} type="button">{item.label} <small>{count(item.id)}</small></button>)}</div>
+      <div className="admin-tabs">{filters.map((item) => <button className={filter === item.id ? "is-active" : ""} key={item.id} onClick={() => go({ filter: item.id })} type="button">{item.label} <small>{count(item.id)}</small></button>)}</div>
       <button className="admin-button" onClick={() => setWizard(true)} type="button">+ Деталь по шагам</button>
     </div>
-    <div className="admin-table-tools"><input aria-label="Поиск по деталям" onChange={(event) => setQuery(event.target.value)} placeholder="Артикул, название, машина или место" value={query} /></div>
+    <div className="admin-table-tools"><input aria-label="Поиск по деталям" onChange={(event) => search(event.target.value)} placeholder="Артикул, название, машина или место" value={query} /><small className="admin-muted" data-parts-total>Найдено: {page.total}</small></div>
     {notice && <p className="admin-success" role="status">{notice}</p>}
     {error && !edit && <p className="admin-error" role="alert">{error}</p>}
 
     <div className="admin-list">
       {visible.map((part) => <div className="admin-card admin-part-row" key={part.id}>
         <span className="admin-part-photo">
-          {part.photos.length
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img alt="" src={part.photos[0].preview || part.photos[0].src} />
-            : <span className="admin-part-nophoto">нет фото</span>}
+          {/* Миниатюра 48 px через оптимизатор картинок: даже у старых фото без копии 96 px в квадрат не грузится оригинал. */}
+          {part.photo ? <Image alt="" height={48} loading="lazy" sizes="48px" src={part.photo} width={48} /> : <span className="admin-part-nophoto">нет фото</span>}
         </span>
         <span className="admin-part-main">
           <Link href={`/products/${part.id}`} target="_blank"><strong>{part.nameRu}</strong></Link>
@@ -117,13 +134,18 @@ export function PartsBoard({ parts, types, categories, donors, makes, locations,
         </span>
         <span className="admin-part-actions">
           <button aria-label="Продано офлайн, минус один" className="admin-icon-button" disabled={busy || part.stock < 1} onClick={async () => void (await run({ action: "sell-offline", id: part.id }, "Списано: −1. Отменить можно в течение пяти минут."))} title="−1 продано офлайн" type="button"><Minus size={16} /></button>
-          <button aria-label="История остатка" className="admin-icon-button" disabled={busy} onClick={async () => { const data = await staffCall<{ moves: Move[] }>("parts", { action: "stock-moves", id: part.id }); setMoves(data.moves); setEdit(part); }} type="button"><History size={16} /></button>
+          <button aria-label="История остатка" className="admin-icon-button" disabled={busy} onClick={() => void open(part.id, true)} type="button"><History size={16} /></button>
           <button aria-label={part.hidden ? "Показать на сайте" : "Скрыть с сайта"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "part-hidden", id: part.id, hidden: !part.hidden }, part.hidden ? "Деталь снова на сайте" : "Деталь скрыта"))} type="button">{part.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-          <button aria-label="Изменить" className="admin-icon-button" onClick={() => { setEdit(part); setMoves(null); setError(""); }} type="button"><Pencil size={16} /></button>
+          <button aria-label="Изменить" className="admin-icon-button" onClick={() => void open(part.id, false)} type="button"><Pencil size={16} /></button>
         </span>
       </div>)}
       {!visible.length && <div className="admin-card admin-muted">{text || filter !== "all" ? "Ничего не найдено" : "Деталей пока нет. Нажмите «+ Деталь по шагам»."}</div>}
     </div>
+    {page.pages > 1 && <nav aria-label="Страницы списка деталей" className="admin-row" data-parts-pages>
+      <button className="admin-button" disabled={page.page <= 1} onClick={() => go({ page: page.page - 1 })} type="button">← Назад</button>
+      <span className="admin-muted">Страница {page.page} из {page.pages} · по {page.pageSize}</span>
+      <button className="admin-button" disabled={page.page >= page.pages} onClick={() => go({ page: page.page + 1 })} type="button">Дальше →</button>
+    </nav>}
 
     {wizard && <AddPartWizard brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} donors={donors} locations={locations} makes={makes} onClose={() => setWizard(false)} typeUsage={typeUsage} types={types} />}
     {edit && <PartEditor brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} error={error} moves={moves} onClose={() => { setEdit(null); setMoves(null); }} part={edit} run={run} />}
@@ -148,7 +170,12 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
   async function loadFitments() {
     try { setFitments((await staffCall<{ fitments: Fitment[] }>("parts", { action: "fitments", id: part.id })).fitments); } catch { setFitments([]); }
   }
-  useEffect(() => { void loadFitments(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let alive = true;
+    staffCall<{ fitments: Fitment[] }>("parts", { action: "fitments", id: part.id })
+      .then((result) => { if (alive) setFitments(result.fitments); }, () => { if (alive) setFitments([]); });
+    return () => { alive = false; };
+  }, [part.id]);
   const [nameRu, setNameRu] = useState(part.nameRu);
   const [nameRo, setNameRo] = useState(part.nameRo);
   const [condition, setCondition] = useState(part.condition || "good");
@@ -231,7 +258,7 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img alt="" src={photo.preview || photo.src} />
+          <img alt="" decoding="async" height={160} loading="lazy" src={photo.preview || photo.src} width={160} />
           {index === 0 && <span className="admin-gallery-cover">Обложка</span>}
           <figcaption>
             <label><input checked={photo.closeup} onChange={async (event) => void (await savePhotos(photos.map((item, position) => (position === index ? { ...item, closeup: event.target.checked } : item))))} type="checkbox" />крупный план</label>

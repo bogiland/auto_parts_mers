@@ -1,0 +1,106 @@
+
+### Деталь №1000 находится поиском
+  прогонов: 5 · проблема воспроизвелась: 0
+  «P10-001000»: найдена; «p10-001000»: найдена; «P10OEM1000»: найдена; «№1000»: найдена; «001000»: найдена (деталей в базе: 1269; раньше в список попадали только последние 500)
+
+### Счётчики совпадают со списками
+  прогонов: 8 · проблема воспроизвелась: 0
+  Нет фото: 209; Нет цены: 52; Нет RO: 703; Остаток 0: 257; Давно не продавалась: 1263; меню: заказы 20658; меню: обращения 65; меню: заявки 21
+
+### Список деталей с фото легче 1 МБ, без оригиналов в миниатюрах
+  прогонов: 2 · проблема воспроизвелась: 0
+  390px: 40 миниатюр, оригинал загружен 0 раз, страница 321 КБ; 1440px: 40 миниатюр, оригинал загружен 0 раз, страница 332 КБ
+
+### Поиск по подстроке в заказах и CRM идёт по trigram-индексу
+  прогонов: 2 · проблема воспроизвелась: 0
+  индексы используются
+  Заказы:
+    Limit (actual time=1.416..1.419 rows=7 loops=1)
+      Buffers: shared hit=84
+      ->  Sort (actual time=1.415..1.417 rows=7 loops=1)
+            Sort Key: o.id DESC
+            Sort Method: quicksort  Memory: 25kB
+            Buffers: shared hit=84
+            ->  Nested Loop (actual time=1.342..1.371 rows=7 loops=1)
+                  Buffers: shared hit=81
+                  ->  Unique (actual time=1.315..1.319 rows=7 loops=1)
+                        Buffers: shared hit=66
+                        ->  Sort (actual time=1.314..1.316 rows=7 loops=1)
+                              Sort Key: orders.id
+                              Sort Method: quicksort  Memory: 25kB
+                              Buffers: shared hit=66
+                              ->  Append (actual time=0.739..1.293 rows=7 loops=1)
+                                    Buffers: shared hit=66
+                                    ->  Index Only Scan using orders_pkey on orders (actual time=0.028..0.028 rows=0 loops=1)
+                                          Index Cond: (id = '-1'::integer)
+                                          Heap Fetches: 0
+                                          Buffers: shared hit=2
+                                    ->  Bitmap Heap Scan on orders orders_1 (actual time=0.710..0.711 rows=1 loops=1)
+                                          Recheck Cond: (name ~~* '%Попеску 1999%'::text)
+                                          Heap Blocks: exact=1
+                                          Buffers: shared hit=32
+                                          ->  Bitmap Index Scan on orders_name_trgm (actual time=0.694..0.694 rows=1 loops=1)
+                                                Index Cond: (name ~~* '%Попеску 1999%'::text)
+                                                Buffers: shared hit=31
+                                    ->  Bitmap Heap Scan on orders orders_2 (actual time=0.050..0.068 rows=6 loops=1)
+                                          Recheck Cond: (phone ~~ '%1999%'::text)
+                                          Heap Blocks: exact=6
+                                          Buffers: shared hit=11
+                                          ->  Bitmap Index Scan on orders_phone_trgm (actual time=0.040..0.040 rows=6 loops=1)
+                                                Index Cond: (phone ~~ '%1999%'::text)
+                                                Buffers: shared hit=5
+                                    ->  Seq Scan on order_items (actual time=0.484..0.484 rows=0 loops=1)
+                                          Filter: (name ~~* '%Попеску 1999%'::text)
+                                          Rows Removed by Filter: 658
+                                          Buffers: shared hit=21
+                  ->  Index Only Scan using orders_pkey on orders o (actual time=0.007..0.007 rows=1 loops=7)
+                        Index Cond: (id = orders.id)
+                        Heap Fetches: 0
+                        Buffers: shared hit=15
+    Planning:
+      Buffers: shared hit=86
+    Planning Time: 1.373 ms
+    Execution Time: 1.699 ms
+  CRM:
+    Limit (actual time=0.816..5.207 rows=4 loops=1)
+      Buffers: shared hit=169
+      ->  Index Only Scan Backward using crm_clients_pkey on crm_clients c (actual time=0.816..5.205 rows=4 loops=1)
+            Filter: (ANY (id = (hashed SubPlan 1).col1))
+            Rows Removed by Filter: 40088
+            Heap Fetches: 0
+            Buffers: shared hit=169
+            SubPlan 1
+              ->  Unique (actual time=0.753..0.756 rows=4 loops=1)
+                    Buffers: shared hit=57
+                    ->  Sort (actual time=0.752..0.754 rows=4 loops=1)
+                          Sort Key: crm_clients.id
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=57
+                          ->  Append (actual time=0.689..0.743 rows=4 loops=1)
+                                Buffers: shared hit=57
+                                ->  Bitmap Heap Scan on crm_clients (actual time=0.688..0.693 rows=4 loops=1)
+                                      Recheck Cond: (name ~~* '%Ольги 1999%'::text)
+                                      Heap Blocks: exact=2
+                                      Buffers: shared hit=31
+                                      ->  Bitmap Index Scan on crm_clients_name_trgm (actual time=0.665..0.665 rows=4 loops=1)
+                                            Index Cond: (name ~~* '%Ольги 1999%'::text)
+                                            Buffers: shared hit=29
+                                ->  Bitmap Heap Scan on crm_clients crm_clients_1 (actual time=0.040..0.040 rows=0 loops=1)
+                                      Recheck Cond: (phone ~~ '%Ольги 1999%'::text)
+                                      Buffers: shared hit=17
+                                      ->  Bitmap Index Scan on crm_clients_phone_trgm (actual time=0.037..0.037 rows=0 loops=1)
+                                            Index Cond: (phone ~~ '%Ольги 1999%'::text)
+                                            Buffers: shared hit=17
+                                ->  Bitmap Heap Scan on crm_clients crm_clients_2 (actual time=0.008..0.009 rows=0 loops=1)
+                                      Recheck Cond: (tags ~~* '%Ольги 1999%'::text)
+                                      Buffers: shared hit=9
+                                      ->  Bitmap Index Scan on crm_clients_tags_trgm (actual time=0.007..0.007 rows=0 loops=1)
+                                            Index Cond: (tags ~~* '%Ольги 1999%'::text)
+                                            Buffers: shared hit=9
+    Planning:
+      Buffers: shared hit=83
+    Planning Time: 0.793 ms
+    Execution Time: 5.393 ms
+
+=== ИТОГ ===
+проверок: 4, с проблемами: 0

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { session, type Role, type Staff } from "@/lib/staff-db";
@@ -26,10 +27,11 @@ export function sessionCookieOptions(role: Role) {
 
 /** Прежнее имя: сохранено для совместимости со старым кодом. */
 export const cookieOptions = sessionCookieOptions("operator");
-export async function currentStaff(): Promise<Staff | null> {
+/** Сотрудник по куке — один раз на запрос: макет админки, страница и панели спрашивают каждый (П11). */
+export const currentStaff = cache(async (): Promise<Staff | null> => {
   const token = (await cookies()).get(cookieName)?.value;
   return (await session(token));
-}
+});
 export async function requireStaff(role?: Role): Promise<Staff> {
   const staff = await currentStaff();
   if (!staff) redirect("/admin/login");

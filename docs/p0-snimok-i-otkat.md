@@ -274,3 +274,44 @@ UPDATE catalog_products t SET price_mdl = l.old_value FROM currency_migration_lo
 | Бренды `xss…` | Удалены через справочник |
 | Детали NAA-000036…39, `xss…`, `p67-…`, `p2p3-…` | Скрыты с витрины |
 | Журнал пустых поисков проверок с 26.11.2026 | `DELETE` только на локальной базе |
+
+## П10–П11: скорость витрины и админки (28.11.2026)
+
+### SQL и команды для прода
+
+Всё повторяемо и совместимо со старыми записями: новая таблица, триггеры и индексы, данные не меняются.
+Порядок: снимок базы → `npm run db:migrate` (накатывает `db/schema.sql` и `db/operations.sql`) → выкладка кода.
+На новой, пустой базе после миграции — `npm run seed:site`: сайт больше не вставляет настройки, стартовые
+товары и страницы сам при первом запросе.
+
+```sql
+-- версия общих данных витрины: по ней сайт сбрасывает кэш настроек, категорий, рейтингов, баннеров
+CREATE TABLE IF NOT EXISTS cache_versions (key text PRIMARY KEY, version bigint NOT NULL DEFAULT 0);
+INSERT INTO cache_versions (key) VALUES ('storefront') ON CONFLICT (key) DO NOTHING;
+CREATE OR REPLACE FUNCTION bump_storefront_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN UPDATE cache_versions SET version = version + 1 WHERE key = 'storefront'; RETURN NULL; END $$;
+-- триггер AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE … FOR EACH STATEMENT на таблицах:
+-- settings, catalog_products, part_offers, ref_categories, ref_category_redirects, ref_part_types, ref_makes,
+-- ref_models, ref_generations, ref_brands, donors, site_pages, product_redirects, ref_attr_templates,
+-- part_fitments, ref_related_categories, news_articles, product_reviews, ad_banners, ad_slot_settings, vacancies
+
+-- поиск по подстроке в заказах и CRM
+CREATE EXTENSION IF NOT EXISTS pg_trgm;   -- доверенное расширение, владельцу базы хватает своих прав
+-- gin (… gin_trgm_ops) на orders(name), orders(phone), order_items(name),
+-- crm_clients(name), crm_clients(phone), crm_clients(tags); класс операторов берётся из схемы расширения
+-- (на Supabase это extensions) — см. конец db/operations.sql
+```
+
+Строка `cache_versions` блокируется на время транзакции, которая меняет каталог (например, подтверждение
+заказа). Такие транзакции и так идут по строкам остатка, на замерах ожиданий не было; если на проде появятся —
+счётчик можно вынести в sequence.
+
+Переменные окружения: `NAA_PERF=1` включает счётчик запросов и `/api/perf` только для замеров — на проде
+её не задавать (без неё `/api/perf` отвечает 404).
+
+### Записи замеров (только локально)
+
+| Что | Где | Как убрать |
+|---|---|---|
+| База для замеров `naa_perf` — копия `naa` + 1000 деталей `p10-perf-…`, 20 000 заказов `p11-…` и 20 000 клиентов CRM | отдельная база в контейнере | `DROP DATABASE naa_perf;` (рабочая `naa` не менялась) |
+| Корзина/избранное в куках `naa_cart`, `naa_fav` | браузер | только ID деталей и количество, без ПД |
