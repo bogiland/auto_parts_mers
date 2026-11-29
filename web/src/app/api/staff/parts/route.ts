@@ -23,8 +23,9 @@ export async function POST(request: Request) {
       case "part-photos": return json({ ok: true, photos: (await setPartPhotos(actor, String(body.id), body.photos)) });
       case "part-hidden": (await setPartHidden(actor, String(body.id), body.hidden !== false)); break;
       case "part-price": (await setPartPrice(actor, String(body.id), Number(body.price))); break;
-      case "sell-offline": (await sellOffline(actor, String(body.id))); break;
-      case "undo-move": (await undoStockMove(actor, Number(body.id))); break;
+      // П12: продажа офлайн пишет и склад, и деньги; в ответе — запись для плашки «Отменить» (5 минут).
+      case "sell-offline": return json({ ok: true, ...(await sellOffline(actor, String(body.id), body.price)) });
+      case "undo-move": return json({ ok: true, ...(await undoStockMove(actor, Number(body.id))) });
       case "stock-moves": return json({ ok: true, moves: (await listStockMoves(typeof body.id === "string" ? body.id : undefined)) });
       case "check-duplicate": return json({ ok: true, duplicate: (await findDuplicate(String(body.donorId ?? ""), String(body.partTypeId ?? ""), String(body.side ?? ""))) });
       case "fitments": return json({ ok: true, fitments: await fitmentsOf(String(body.id ?? "")) });

@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ExternalLink, Eye, EyeOff, Pencil, Plus, Trash, X } from "lucide-react";
 import { ImagePicker } from "@/components/admin/ImagePicker";
-import { staffCall, when } from "@/components/admin/staff-client";
+import { money, staffCall, when } from "@/components/admin/staff-client";
+import { MoneyInput, emptyMoney, moneyRub, type MoneyValue, type RatesView } from "@/components/admin/MoneyInput";
+import { ExpenseForm, original, type CategoryOption, type ExpenseView } from "@/components/admin/money/ExpensesBoard";
 import type { VehicleMake } from "@/lib/reference-db";
 
 type Photo = { src: string; closeup: boolean; preview?: string; thumb?: string };
@@ -16,15 +18,42 @@ type Donor = {
   note: string; photos: Photo[]; visible: boolean; parts: number; createdAt: string;
 };
 type Draft = Omit<Donor, "year" | "mileage" | "parts" | "createdAt"> & { year: string; mileage: string };
+/** П12: деньги по машине. Приходят только владельцу; у оператора null — сумм он не видит. */
+type Finance = { invested: number; sold: number; partsLeft: number; unitsLeft: number; partsSold: number; purchase: ExpenseView | null };
 
 const label = (donor: { make: string; model: string; generation: string; year: number | null }) =>
   [donor.make, donor.model, donor.generation, donor.year ? String(donor.year) : ""].filter(Boolean).join(" ");
 
 const empty: Draft = { id: "", makeId: null, modelId: null, generationId: null, make: "", model: "", generation: "", year: "", engine: "", mileage: "", note: "", photos: [], visible: true };
 
-export function DonorsBoard({ donors, makes }: { donors: Donor[]; makes: VehicleMake[] }) {
+export function DonorsBoard({ donors, makes, finance = null, rates = { USD: null, EUR: null, MDL: null }, categories = [] }: {
+  donors: Donor[]; makes: VehicleMake[]; finance?: Record<string, Finance> | null; rates?: RatesView; categories?: CategoryOption[];
+}) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [purchase, setPurchase] = useState<MoneyValue>(emptyMoney());
+  const [expense, setExpense] = useState<Partial<ExpenseView> | null>(null);
+  const [donorExpenses, setDonorExpenses] = useState<{ donorId: string; rows: ExpenseView[] } | null>(null);
+  const owner = finance !== null;
+  const donorOptions = donors.map((donor) => ({ id: donor.id, title: label(donor) }));
+  async function loadExpenses(donorId: string) {
+    try { setDonorExpenses({ donorId, rows: (await staffCall<{ expenses: ExpenseView[] }>("money", { action: "donor-expenses", donorId })).expenses }); }
+    catch { setDonorExpenses({ donorId, rows: [] }); }
+  }
+  function openDraft(next: Draft) {
+    setDraft(next); setError(""); setPurchase(emptyMoney()); setDonorExpenses(null);
+    if (owner && next.id) void loadExpenses(next.id);
+  }
+  async function saveDraft(current: Draft) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const saved = await staffCall<{ id: string }>("parts", { action: "save-donor", ...current });
+      // Цена покупки — расход «Покупка донора», привязанный к машине: сумма, валюта и курс на сегодня.
+      if (owner && moneyRub(purchase)) await staffCall("money", { action: "save-expense", category: "donor_purchase", donorId: saved.id, amount: purchase.amount, currency: purchase.currency, rate: purchase.rate, spentOn: new Date().toISOString().slice(0, 10), note: "Цена покупки машины" });
+      setNotice("Машина сохранена"); setDraft(null); router.refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось сохранить"); }
+    finally { setBusy(false); }
+  }
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,7 +75,7 @@ export function DonorsBoard({ donors, makes }: { donors: Donor[]; makes: Vehicle
         <h2>Машины-доноры</h2>
         <p className="admin-muted">Машина заводится за двадцать секунд: марка, модель, год и двигатель. Фото и пробег можно добавить потом.</p>
       </div>
-      <button className="admin-button" onClick={() => { setDraft({ ...empty }); setError(""); }} type="button"><Plus size={16} />Донор</button>
+      <button className="admin-button" onClick={() => openDraft({ ...empty })} type="button"><Plus size={16} />Донор</button>
     </div>
     <div className="admin-table-tools"><input aria-label="Поиск по машинам" onChange={(event) => setQuery(event.target.value)} placeholder="Марка, модель или двигатель" value={query} /></div>
     {notice && <p className="admin-success" role="status">{notice}</p>}
@@ -63,12 +92,13 @@ export function DonorsBoard({ donors, makes }: { donors: Donor[]; makes: Vehicle
         <div className="admin-tree-name">
           <strong>{label(donor)}</strong>
           <small className="admin-muted">{[donor.engine, donor.mileage === null ? "" : `${donor.mileage.toLocaleString("ru-RU")} км`, `деталей: ${donor.parts}`, `заведён ${when(donor.createdAt)}`].filter(Boolean).join(" · ")}</small>
+          {finance?.[donor.id] && <small data-donor-finance={donor.id}>Вложено {money(finance[donor.id].invested)} · продано {money(finance[donor.id].sold)} · осталось {finance[donor.id].partsLeft} {plural(finance[donor.id].partsLeft)}</small>}
         </div>
         {!donor.visible && <span className="admin-chip" data-status="closed">скрыт</span>}
         <div className="admin-tree-actions">
           {donor.visible && <Link aria-label="Открыть страницу машины" className="admin-icon-button" href={`/donors/${donor.id}`} target="_blank"><ExternalLink size={16} /></Link>}
           <button aria-label={donor.visible ? "Скрыть" : "Показать"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "save-donor", ...donor, year: donor.year ?? "", mileage: donor.mileage ?? "", visible: !donor.visible, photos: donor.photos }, donor.visible ? "Машина скрыта" : "Машина снова на сайте"))} type="button">{donor.visible ? <Eye size={16} /> : <EyeOff size={16} />}</button>
-          <button aria-label="Изменить" className="admin-icon-button" onClick={() => { setDraft({ ...donor, year: donor.year === null ? "" : String(donor.year), mileage: donor.mileage === null ? "" : String(donor.mileage) }); setError(""); }} type="button"><Pencil size={16} /></button>
+          <button aria-label="Изменить" className="admin-icon-button" onClick={() => openDraft({ ...donor, year: donor.year === null ? "" : String(donor.year), mileage: donor.mileage === null ? "" : String(donor.mileage) })} type="button"><Pencil size={16} /></button>
         </div>
       </div>)}
       {!visible.length && <p className="admin-muted">{text ? "Ничего не найдено" : "Машин пока нет."}</p>}
@@ -94,12 +124,46 @@ export function DonorsBoard({ donors, makes }: { donors: Donor[]; makes: Vehicle
           <figcaption><button aria-label="Удалить фото" className="admin-icon-button" onClick={() => setDraft({ ...draft, photos: draft.photos.filter((_, position) => position !== index) })} type="button"><Trash size={14} /></button></figcaption>
         </figure>)}</div>}
         {draft.photos.length < 8 && <ImagePicker label="Фото машины" onChange={(next) => { const src = next.donor; if (src) setDraft({ ...draft, photos: [...draft.photos, { src, closeup: false, preview: next.preview ?? "" }] }); }} presets={["donor"]} previewPreset="part-preview" value={{}} />}
+        {owner && <DonorMoney categories={categories} donorExpenses={donorExpenses?.donorId === draft.id ? donorExpenses.rows : null} draft={draft} finance={draft.id ? finance?.[draft.id] ?? null : null} onAdd={(initial) => setExpense(initial)} purchase={purchase} rates={rates} setPurchase={setPurchase} />}
         {error && <p className="admin-error" role="alert">{error}</p>}
         <div className="admin-image-actions">
-          <button className="admin-button" disabled={busy} onClick={async () => { if (await run({ action: "save-donor", ...draft }, "Машина сохранена")) setDraft(null); }} type="button">{busy ? "Сохраняем…" : "Сохранить"}</button>
+          <button className="admin-button" data-save-donor disabled={busy} onClick={() => void saveDraft(draft)} type="button">{busy ? "Сохраняем…" : "Сохранить"}</button>
           <button className="admin-ghost-button" onClick={() => setDraft(null)} type="button">Отмена</button>
         </div>
       </section>
     </div>}
+    {expense && <ExpenseForm categories={categories} donors={donorOptions} initial={expense} lockDonor onClose={() => setExpense(null)} onSaved={() => { const id = expense.donorId; setExpense(null); setNotice("Расход по машине сохранён"); router.refresh(); if (id) void loadExpenses(id); }} rates={rates} />}
   </section>;
+}
+
+const plural = (count: number) => (count % 10 === 1 && count % 100 !== 11 ? "деталь" : [2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100) ? "детали" : "деталей");
+
+/**
+ * Деньги в карточке машины: «вложено / продано / осталось N деталей» в руб. ПМР и расходы по ней.
+ * Цена покупки и каждый расход показаны так, как вводились: 2 000 $ по курсу 16,5.
+ */
+function DonorMoney({ draft, finance, purchase, setPurchase, rates, donorExpenses, onAdd, categories }: {
+  draft: Draft; finance: Finance | null; purchase: MoneyValue; setPurchase: (value: MoneyValue) => void; rates: RatesView;
+  donorExpenses: ExpenseView[] | null; onAdd: (initial: Partial<ExpenseView>) => void; categories: CategoryOption[];
+}) {
+  const bought = finance?.purchase ?? null;
+  return <div className="admin-card admin-sub-card" data-donor-money>
+    <h3>Деньги по машине</h3>
+    {finance && <p data-donor-summary><strong>Вложено {money(finance.invested)} · продано {money(finance.sold)} · осталось {finance.partsLeft} {plural(finance.partsLeft)}</strong>{finance.unitsLeft !== finance.partsLeft ? <span className="admin-muted"> ({finance.unitsLeft} шт.)</span> : null}</p>}
+    {bought
+      ? <p className="admin-muted" data-donor-purchase>Куплена за {original(bought) || money(bought.amountRub)}{original(bought) ? ` = ${money(bought.amountRub)}` : ""}, {bought.spentOn.split("-").reverse().join(".")}. <button className="admin-ghost-button" onClick={() => onAdd(bought)} type="button">Изменить цену покупки</button></p>
+      : draft.id
+        ? <button className="admin-ghost-button" data-add-purchase onClick={() => onAdd({ category: "donor_purchase", donorId: draft.id, note: "Цена покупки машины" })} type="button">+ Цена покупки</button>
+        : <MoneyInput label="Цена покупки (необязательно)" name="purchase" onChange={setPurchase} rates={rates} value={purchase} />}
+    {draft.id && <>
+      <button className="admin-ghost-button" data-add-donor-expense onClick={() => onAdd({ category: categories.find((item) => item.id === "dismantling")?.id ?? "other", donorId: draft.id })} type="button">+ Расход по машине</button>
+      <div className="admin-list" data-donor-expenses>
+        {(donorExpenses ?? []).map((row) => <div className="admin-row" key={row.id}>
+          <div className="admin-tree-name"><strong>{row.categoryLabel} · {money(row.amountRub)}{row.voided ? " · отменён" : ""}</strong><small className="admin-muted">{row.spentOn.split("-").reverse().join(".")}{original(row) ? ` · ${original(row)}` : ""}{row.note ? ` · ${row.note}` : ""}</small></div>
+          {!row.voided && <button className="admin-ghost-button" onClick={() => onAdd(row)} type="button">Изменить</button>}
+        </div>)}
+        {donorExpenses && !donorExpenses.length && <p className="admin-muted">Расходов по машине пока нет.</p>}
+      </div>
+    </>}
+  </div>;
 }

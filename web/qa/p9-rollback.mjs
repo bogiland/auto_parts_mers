@@ -33,7 +33,7 @@ const active = await q("SELECT id, status, receipt_token IS NOT NULL AS receipt 
 const inquiries = await q("SELECT id FROM inquiries WHERE status NOT IN ('closed','ordered','unavailable') ORDER BY id");
 const brands = await q("SELECT id FROM ref_brands WHERE name LIKE 'xss%'");
 // Детали аудиторов NAA-000036…39 и проверочные детали проверок П2–П7.
-const parts = await q("SELECT id FROM catalog_products WHERE hidden = 0 AND (sku IN ('NAA-000036','NAA-000037','NAA-000038','NAA-000039') OR name LIKE 'xss%' OR demo_tag LIKE 'p67-%' OR demo_tag LIKE 'p2p3-%')");
+const parts = await q("SELECT id FROM catalog_products WHERE hidden = 0 AND (sku IN ('NAA-000036','NAA-000037','NAA-000038','NAA-000039') OR name LIKE 'xss%' OR demo_tag LIKE 'p67-%' OR demo_tag = 'p12-qa' OR demo_tag LIKE 'p2p3-%')");
 console.log(`Заказов к откату: ${active.length} (выданных — ${active.filter((o) => o.status === "issued").length}); заявок закрыть: ${inquiries.length}; брендов xss удалить: ${brands.length}; деталей скрыть: ${parts.length}`);
 if (!apply) { console.log("Это предпросмотр. Выполнить: node qa/p9-rollback.mjs --apply"); await db.end(); process.exit(0); }
 
@@ -56,6 +56,11 @@ for (const order of active) {
 for (const { id } of inquiries) await call("/api/staff/action", { action: "inquiry-status", id, status: "closed" });
 for (const { id } of brands) await call("/api/staff/reference", { action: "delete-brand", id });
 for (const { id } of parts) await call("/api/staff/parts", { action: "part-hidden", id, hidden: true });
+// П12: расходы по проверочным машинам отменяются штатно (запись остаётся в истории), сами машины скрываются.
+const expenses = await q("SELECT e.id, e.version FROM expenses e JOIN donors d ON d.id = e.donor_id WHERE d.demo_tag = 'p12-qa' AND NOT e.voided");
+for (const row of expenses) await call("/api/staff/money", { action: "void-expense", id: row.id, version: row.version });
+const donorsHidden = await db.query("UPDATE donors SET visible = 0 WHERE demo_tag = 'p12-qa' AND visible = 1");
+console.log(`Расходов проверки отменено: ${expenses.length}; машин проверки скрыто: ${donorsHidden.rowCount}`);
 // Журнал пустых поисков проверок — только на локальной базе (так записано в таблице отката).
 const misses = await db.query("DELETE FROM search_misses WHERE demo_tag IS NULL AND requested_at >= '2026-11-26'");
 console.log(`Отменено: ${done.cancelled}, возвратов: ${done.returned}, ошибок: ${done.failed.length}${done.failed.length ? " — " + done.failed.slice(0, 10).join("; ") : ""}`);

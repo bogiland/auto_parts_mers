@@ -155,7 +155,8 @@ const browser = await chromium.launch({ channel: "chrome" });
     "SELECT p.id, p.name, COALESCE(p.oem_number,'') AS oem, d.make||' '||d.model||' '||d.generation AS donor FROM catalog_products p LEFT JOIN donors d ON d.id=p.donor_id WHERE p.hidden=0 AND p.price_mdl IS NULL AND p.stock>0 ORDER BY (p.donor_id IS NULL), p.id LIMIT 3")).rows;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
-  await page.goto(`${BASE}/search?car=${W212}`); // машина в куке — она должна попасть в заявку
+  await page.goto(`${BASE}/search?car=${W212}`, { waitUntil: "networkidle" }); // машина в куке — она должна попасть в заявку; кука ставится после загрузки страницы
+  await page.waitForFunction(() => document.cookie.includes("naa_car="));
   let hits = 0; const notes = [];
   for (const [index, part] of priceless.entries()) {
     await page.goto(`${BASE}/products/${part.id}`);

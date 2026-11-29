@@ -315,3 +315,56 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;   -- доверенное расшире
 |---|---|---|
 | База для замеров `naa_perf` — копия `naa` + 1000 деталей `p10-perf-…`, 20 000 заказов `p11-…` и 20 000 клиентов CRM | отдельная база в контейнере | `DROP DATABASE naa_perf;` (рабочая `naa` не менялась) |
 | Корзина/избранное в куках `naa_cart`, `naa_fav` | браузер | только ID деталей и количество, без ПД |
+
+## П12–П13: журнал денег, расходы, доставка в заказе (29.11.2026)
+
+### SQL для прода
+
+Порядок: снимок базы → `npm run db:migrate` (накатывает `db/operations.sql`) → выкладка кода. Всё повторяемо:
+таблицы и индексы `IF NOT EXISTS`, перенос старых записей — `ON CONFLICT DO NOTHING`. Старые записи не меняются,
+кроме одной отметки у самовывоза (ниже). Полный текст — в конце `db/operations.sql`, блок «П12».
+
+```sql
+-- расходы: сумма в руб. ПМР + исходная сумма, валюта и курс на дату ввода; правка — снимок в истории
+CREATE TABLE IF NOT EXISTS expenses (… category, amount_rub, amount, currency, rate, spent_on, donor_id, note, voided, created_by, version …);
+CREATE TABLE IF NOT EXISTS expense_history (… expense_id, action created|edited|voided, snapshot jsonb, actor_name, at …);
+-- журнал денег: поступления и возвраты со знаком; отмена — обратная строка с reverses_id
+CREATE TABLE IF NOT EXISTS money_entries (… kind order_sale|order_delivery|offline_sale|offline_undo|refund, amount_rub, order_id, product_id, stock_move_id, return_id, reverses_id …);
+-- уникальные индексы против двойного поступления: money_order_sale_once, money_order_delivery_once,
+-- money_offline_once, money_reverse_once, money_return_once, money_order_refund_once
+
+-- перенос старых записей в журнал денег (по датам выдачи и возврата):
+--   выданные и возвращённые заказы → order_sale по позициям и order_delivery;
+--   решения по возврату с суммой → refund; заказы в статусе «Возврат» → refund на невозвращённый остаток.
+-- старые офлайн-продажи НЕ переносятся: их цена не записывалась. Посмотреть их:
+--   SELECT m.id, m.product_id, p.name, m.at FROM stock_moves m LEFT JOIN catalog_products p ON p.id = m.product_id
+--   WHERE m.reason = 'offline_sale' AND m.undone = 0 ORDER BY m.at;
+
+-- заказ: способ доставки после разговора, дата и время, отметка «сообщение отправлено»
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_way text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_at text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS message_sent_at text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS message_sent_status text;
+-- единственное изменение старых строк: самовывоз с нулевой доставкой считается согласованным
+UPDATE orders SET delivery_cost_agreed = true WHERE delivery_method = 'pickup' AND delivery_cost_agreed IS NULL AND delivery_cost_mdl = 0;
+```
+
+Проверка после миграции на проде (сумма журнала по выданным заказам = сумма заказов с доставкой):
+
+```sql
+SELECT (SELECT COALESCE(SUM(total_mdl + delivery_cost_mdl), 0) FROM orders WHERE status = 'issued' AND issued_at IS NOT NULL) AS orders,
+       (SELECT COALESCE(SUM(amount_rub), 0) FROM money_entries m JOIN orders o ON o.id = m.order_id WHERE o.status = 'issued') AS ledger;
+```
+
+Скидки клиентов уже сидят в `unit_price_mdl` позиций, поэтому эти две цифры совпадают. Если на проде у заказа
+`total_mdl` правили вручную, разница покажет такие заказы.
+
+### Записи проверок (только локально)
+
+| Что | Метка | Как убрать |
+|---|---|---|
+| Проверочные детали «Фара проверочная П12», «Зеркало проверочное П13», детали проверочных машин | `catalog_products.demo_tag = 'p12-qa'` | скрыты `qa/p9-rollback.mjs --apply` |
+| Проверочные машины «E-Class (проверка П12 …)» | `donors.demo_tag = 'p12-qa'` | скрыты тем же откатом |
+| Расходы по этим машинам | `expenses.donor_id` → машины `p12-qa` | отменены штатно (`void-expense`), в истории видно |
+| Заказы по телефону на +37377799101…104 | телефоны проверки | отменены или возвращены откатом, деньги ушли обратными строками |
+| Офлайн-продажи проверочных деталей в `money_entries` | `product_id` деталей `p12-qa` | остаются в локальном журнале (окно отмены прошло); на прод не попадают |

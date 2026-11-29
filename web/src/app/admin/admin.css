@@ -65,6 +65,11 @@ body:has(.admin-shell){padding-bottom:0!important;background:#141b20}
 .admin-order-total{font-weight:700;color:var(--a-ink)}
 .admin-order-status{display:flex;gap:4px;flex-wrap:wrap;justify-self:end}
 .admin-part-row{display:grid;grid-template-columns:48px 1fr;gap:8px 12px;align-items:center}
+/* П12: поле цены офлайн-продажи — на всю ширину строки, под ней */
+.admin-sell-form{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
+.admin-sell-form .admin-field{min-width:0}
+.admin-undo-stack{position:fixed;right:16px;bottom:16px;left:16px;z-index:40;display:flex;flex-direction:column;gap:8px;max-width:560px;margin-left:auto;pointer-events:none}
+.admin-undo-stack>*{pointer-events:auto;box-shadow:0 8px 24px rgb(0 0 0 / .35);background:var(--a-panel,var(--a-bg))}
 .admin-part-photo{width:48px;height:48px;border-radius:8px;overflow:hidden;background:var(--a-input);display:grid;place-items:center}
 .admin-part-photo img{width:100%;height:100%;object-fit:cover}
 .admin-part-nophoto{font-size:10px;color:var(--a-muted);text-align:center;line-height:1.2}
@@ -88,6 +93,14 @@ body:has(.admin-shell){padding-bottom:0!important;background:#141b20}
 .admin-summary{margin:0;padding-left:16px;color:var(--a-muted);font-size:12px;display:flex;flex-direction:column;gap:4px}
 .admin-qty{width:64px}
 .admin-message{width:100%;font-family:inherit}
+/* П13: кнопки статусов на постоянных местах; отмена и возврат — справа, отдельно */
+.admin-status-rail{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.admin-status-rail-gap{flex:1 1 16px}
+.admin-status-rail .admin-button:disabled{opacity:.35;cursor:not-allowed}
+.admin-danger{color:var(--a-accent);border-color:var(--a-accent)}
+.admin-confirm{margin:12px 0;padding:12px;border-radius:8px;border:1px solid var(--a-accent);background:var(--a-input)}
+.admin-receipt-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.admin-message-block{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .admin-card.is-active{border-color:var(--a-accent)}
 @media (min-width:760px){
   .admin-order-row{grid-template-columns:88px 128px 1fr 1fr auto auto;align-items:center}

@@ -107,7 +107,9 @@ describe.sequential('CRM and Telegram on PostgreSQL',()=>{
  it('offers a persistent menu and shows delivery as unconfirmed until explicitly saved',async()=>{
   await bot.acceptUpdate({update_id:140,message:{text:'/start',from:{id:101},chat:{id:101,type:'private'}}});await bot.telegramTick();
   const menu=await db.one<{payload:{reply_markup:{keyboard:{text:string}[][]}}}>("SELECT payload FROM telegram_outbox WHERE dedupe='menu:140'");expect(menu?.payload.reply_markup.keyboard.flat().map(b=>b.text)).toContain('📦 Новые заказы');
-  const result=await orders.createCallOrder(actor,{phone:'77700012',items:[{id:product,quantity:1}]});let order=(await orders.orderDetail(result.id))!;expect(order.deliveryCostAgreed).toBe(false);
+  // П13: самовывоз — доставка 0 без вопроса; «стоимость уточняется» остаётся только у доставки.
+  const pickup=await orders.createCallOrder(actor,{phone:'77700013',deliveryMethod:'pickup',items:[{id:product,quantity:1}]});expect((await orders.orderDetail(pickup.id))!.deliveryCostAgreed).toBe(true);
+  const result=await orders.createCallOrder(actor,{phone:'77700012',deliveryMethod:'delivery',address:'Слободзея, ул. Проверочная 1',items:[{id:product,quantity:1}]});let order=(await orders.orderDetail(result.id))!;expect(order.deliveryCostAgreed).toBe(false);
   await bot.acceptUpdate({update_id:141,message:{text:'📦 Новые заказы',from:{id:101},chat:{id:101,type:'private'}}});await bot.telegramTick();
   const message=await db.one<{payload:{text:string}}>('SELECT payload FROM telegram_outbox WHERE dedupe=$1',[`menu-order:141:${result.id}`]);expect(message?.payload.text).toContain('стоимость уточняется');expect(message?.payload.text).toContain('<code>');
   await orders.setDeliveryCost(actor,result.id,0,order.version);order=(await orders.orderDetail(result.id))!;expect(order.deliveryCostAgreed).toBe(true);

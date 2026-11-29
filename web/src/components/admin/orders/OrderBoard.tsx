@@ -3,7 +3,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Phone, Plus, Search, X } from "lucide-react";
+import { Download, Phone, Plus, Search, X } from "lucide-react";
 import { money, staffCall, waitingLabel, when } from "@/components/admin/staff-client";
 import { OrderCard } from "./OrderCard";
 
@@ -22,9 +22,9 @@ const chips = [
   { id: "all", label: "Все" },
 ] as const;
 
-export function OrderBoard({ rows, statusLabels, deliveryMethods, paymentMethods, viberBase, telegramBase, openNew = false }: {
+export function OrderBoard({ rows, statusLabels, deliveryMethods, paymentMethods, viberBase, telegramBase, openNew = false, canExport = false }: {
   rows: Row[]; statusLabels: Record<string, string>; deliveryMethods: Option[]; paymentMethods: Option[];
-  viberBase: string; telegramBase: string; openNew?: boolean;
+  viberBase: string; telegramBase: string; openNew?: boolean; canExport?: boolean;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -58,7 +58,10 @@ export function OrderBoard({ rows, statusLabels, deliveryMethods, paymentMethods
       <div className="admin-tabs">
         {chips.map((item) => <button className={chip === item.id ? "is-active" : ""} key={item.id} onClick={() => setChip(item.id)} type="button">{item.label} <small>{count(item.id)}</small></button>)}
       </div>
-      <button className="admin-button" onClick={() => setAdding(true)} type="button"><Phone size={16} />Заказ по телефону</button>
+      <div className="admin-image-actions">
+        {canExport && <ExportButton />}
+        <button className="admin-button" data-call-order onClick={() => setAdding(true)} type="button"><Phone size={16} />Заказ по телефону</button>
+      </div>
     </div>
 
     <div className="admin-table-tools">
@@ -93,6 +96,34 @@ export function OrderBoard({ rows, statusLabels, deliveryMethods, paymentMethods
 
     {adding && <CallOrderForm deliveryMethods={deliveryMethods} onClose={() => setAdding(false)} onCreated={(id) => { setAdding(false); router.refresh(); setActive(id); }} paymentMethods={paymentMethods} />}
   </>;
+}
+
+/**
+ * П13: выгрузка заказов — кнопкой в «Заказах», а не отдельным разделом. Выгрузка уносит телефоны
+ * всех покупателей, поэтому, как и раньше, просит пароль владельца ещё раз (подтверждение на одну выгрузку).
+ */
+function ExportButton() {
+  const [asking, setAsking] = useState(false);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/staff/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "export", password }) });
+      if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { message?: string }).message ?? "Не удалось подтвердить");
+      setAsking(false); setPassword("");
+      window.location.href = "/api/staff/export";
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось подтвердить"); }
+    finally { setBusy(false); }
+  }
+  if (!asking) return <button className="admin-ghost-button" data-export onClick={() => setAsking(true)} type="button"><Download size={16} />Экспорт CSV</button>;
+  return <form className="admin-image-actions" data-export-form onSubmit={(event) => { event.preventDefault(); void download(); }}>
+    <label className="admin-field">Пароль для выгрузки<input autoComplete="current-password" autoFocus onChange={(event) => setPassword(event.target.value)} type="password" value={password} /></label>
+    <button className="admin-button" disabled={busy || !password} type="submit">Скачать CSV</button>
+    <button className="admin-ghost-button" onClick={() => { setAsking(false); setPassword(""); setError(""); }} type="button">Отмена</button>
+    {error && <p className="admin-error" role="alert">{error}</p>}
+  </form>;
 }
 
 function CallOrderForm({ deliveryMethods, paymentMethods, onClose, onCreated }: { deliveryMethods: Option[]; paymentMethods: Option[]; onClose: () => void; onCreated: (id: number) => void }) {
@@ -168,14 +199,15 @@ function CallOrderForm({ deliveryMethods, paymentMethods, onClose, onCreated }: 
 
       {error && <p className="admin-error" role="alert">{error}</p>}
       <div className="admin-image-actions">
-        <button className="admin-button" disabled={busy || !items.length} onClick={async () => {
+        {/* П13: клиент на линии и деталь уже нашли — заказ создаётся сразу подтверждённым, остаток списывается. */}
+        {[true, false].map((confirmNow) => <button className={confirmNow ? "admin-button" : "admin-ghost-button"} data-create-order={confirmNow ? "confirm" : "draft"} disabled={busy || !items.length} key={String(confirmNow)} onClick={async () => {
           setBusy(true); setError("");
           try {
-            const data = await staffCall<{ id: number }>("orders", { action: "create-call-order", phone, name, address, comment, deliveryMethod, paymentMethod, items: items.map((item) => ({ id: item.id, quantity: item.quantity })) });
+            const data = await staffCall<{ id: number }>("orders", { action: "create-call-order", phone, name, address, comment, deliveryMethod, paymentMethod, confirmNow, items: items.map((item) => ({ id: item.id, quantity: item.quantity })) });
             onCreated(data.id);
           } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось создать заказ"); }
           finally { setBusy(false); }
-        }} type="button">{busy ? "Создаём…" : "Создать заказ"}</button>
+        }} type="button">{busy ? "Создаём…" : confirmNow ? "Создать и подтвердить" : "Создать без подтверждения"}</button>)}
         <button className="admin-ghost-button" onClick={onClose} type="button">Отмена</button>
       </div>
     </section>

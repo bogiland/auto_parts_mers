@@ -172,3 +172,98 @@ BEGIN
   EXECUTE format('CREATE INDEX IF NOT EXISTS crm_clients_phone_trgm ON crm_clients USING gin (phone %I.gin_trgm_ops)', ext);
   EXECUTE format('CREATE INDEX IF NOT EXISTS crm_clients_tags_trgm ON crm_clients USING gin (tags %I.gin_trgm_ops)', ext);
 END $$;
+
+-- П12 · деньги. Каждый рубль, вошедший и вышедший, — отдельная строка.
+-- Расход хранит сумму в руб. ПМР И исходную сумму, валюту и курс на дату ввода:
+-- смена курса в настройках прошлые расходы не пересчитывает. Правка не перезаписывает
+-- молча — в expense_history остаётся снимок «до» и «после», кто и когда.
+CREATE TABLE IF NOT EXISTS expenses (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  category text NOT NULL CHECK (category IN ('donor_purchase','donor_delivery','dismantling','supplies','rent','ads','other')),
+  amount_rub integer NOT NULL CHECK (amount_rub >= 0),
+  amount numeric(14,2) NOT NULL CHECK (amount >= 0),
+  currency text NOT NULL CHECK (currency IN ('RUB','USD','EUR','MDL')),
+  rate numeric(12,4) NOT NULL CHECK (rate > 0),
+  spent_on date NOT NULL,
+  donor_id text REFERENCES donors (id) ON DELETE SET NULL,
+  note text NOT NULL DEFAULT '',
+  voided boolean NOT NULL DEFAULT false,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  version integer NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS expenses_spent ON expenses (spent_on DESC, id DESC);
+CREATE INDEX IF NOT EXISTS expenses_donor ON expenses (donor_id) WHERE donor_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS expense_history (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  expense_id integer NOT NULL REFERENCES expenses (id) ON DELETE CASCADE,
+  action text NOT NULL CHECK (action IN ('created','edited','voided')),
+  snapshot jsonb NOT NULL,
+  actor_name text NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS expense_history_expense ON expense_history (expense_id, id);
+
+-- Поступления и возвраты денег. Сумма со знаком: продажа «+», возврат и отмена продажи «−».
+-- Отмена — обратная строка со ссылкой reverses_id, исходная строка не удаляется и не меняется.
+CREATE TABLE IF NOT EXISTS money_entries (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('order_sale','order_delivery','offline_sale','offline_undo','refund')),
+  amount_rub integer NOT NULL,
+  order_id integer REFERENCES orders (id) ON DELETE SET NULL,
+  product_id text,
+  stock_move_id integer,
+  return_id integer,
+  reverses_id bigint REFERENCES money_entries (id),
+  actor_name text NOT NULL,
+  note text NOT NULL DEFAULT '',
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS money_entries_at ON money_entries (at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS money_entries_product ON money_entries (product_id) WHERE product_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS money_entries_order ON money_entries (order_id) WHERE order_id IS NOT NULL;
+-- Защита от двойного поступления: одна строка выручки на позицию заказа, одна — на доставку,
+-- одна — на офлайн-продажу, одна отмена на строку, один возврат на решение по возврату.
+CREATE UNIQUE INDEX IF NOT EXISTS money_order_sale_once ON money_entries (order_id, product_id) WHERE kind = 'order_sale';
+CREATE UNIQUE INDEX IF NOT EXISTS money_order_delivery_once ON money_entries (order_id) WHERE kind = 'order_delivery';
+CREATE UNIQUE INDEX IF NOT EXISTS money_offline_once ON money_entries (stock_move_id) WHERE kind = 'offline_sale';
+CREATE UNIQUE INDEX IF NOT EXISTS money_reverse_once ON money_entries (reverses_id) WHERE reverses_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS money_return_once ON money_entries (return_id) WHERE return_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS money_order_refund_once ON money_entries (order_id, COALESCE(product_id, '')) WHERE kind = 'refund' AND return_id IS NULL;
+
+-- Старые записи: выданные (и потом возвращённые) заказы получают строки выручки на дату выдачи,
+-- возвращённые — строку возврата на дату возврата, решения по возврату с суммой — свою строку.
+-- Повторный прогон ничего не дублирует (уникальные индексы выше + ON CONFLICT DO NOTHING).
+-- Старые офлайн-продажи не переносятся: цена продажи тогда не записывалась (см. отчёт П12).
+INSERT INTO money_entries (kind, amount_rub, order_id, product_id, actor_name, note, at)
+  SELECT 'order_sale', i.unit_price_mdl * i.quantity, o.id, i.product_id, 'перенос П12', 'Выдача заказа (перенесено из старых записей)', COALESCE(o.issued_at, o.created_at)::timestamptz
+  FROM orders o JOIN order_items i ON i.order_id = o.id
+  WHERE o.status IN ('issued', 'returned') AND o.issued_at IS NOT NULL
+  ON CONFLICT DO NOTHING;
+INSERT INTO money_entries (kind, amount_rub, order_id, actor_name, note, at)
+  SELECT 'order_delivery', o.delivery_cost_mdl, o.id, 'перенос П12', 'Доставка (перенесено из старых записей)', o.issued_at::timestamptz
+  FROM orders o WHERE o.status IN ('issued', 'returned') AND o.issued_at IS NOT NULL AND o.delivery_cost_mdl > 0
+  ON CONFLICT DO NOTHING;
+INSERT INTO money_entries (kind, amount_rub, order_id, return_id, product_id, actor_name, note, at)
+  SELECT 'refund', -r.amount_mdl, r.order_id, r.id, r.product_id, 'перенос П12', 'Возврат по решению (перенесено из старых записей)', r.at::timestamptz
+  FROM order_returns r JOIN orders o ON o.id = r.order_id
+  WHERE r.amount_mdl > 0 AND o.issued_at IS NOT NULL
+  ON CONFLICT DO NOTHING;
+INSERT INTO money_entries (kind, amount_rub, order_id, actor_name, note, at)
+  SELECT 'refund', -(sales.total + COALESCE(refunds.total, 0)), o.id, 'перенос П12', 'Возврат заказа (перенесено из старых записей)',
+    COALESCE((SELECT MAX(h.at) FROM order_status_history h WHERE h.order_id = o.id AND h.to_status = 'returned'), o.issued_at)::timestamptz
+  FROM orders o
+  JOIN LATERAL (SELECT COALESCE(SUM(amount_rub), 0) AS total FROM money_entries m WHERE m.order_id = o.id AND m.kind IN ('order_sale','order_delivery')) sales ON true
+  LEFT JOIN LATERAL (SELECT SUM(amount_rub) AS total FROM money_entries m WHERE m.order_id = o.id AND m.kind = 'refund') refunds ON true
+  WHERE o.status = 'returned' AND o.issued_at IS NOT NULL AND sales.total + COALESCE(refunds.total, 0) > 0
+  ON CONFLICT DO NOTHING;
+
+-- П13 · доставка без тарифов по зонам: оператор после разговора пишет способ, стоимость, дату и время.
+-- message_sent_at — когда оператор подтвердил, что сообщение клиенту отправлено (само открытие Viber этого не значит).
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_way text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_at text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS message_sent_at text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS message_sent_status text;
+-- Самовывоз — доставка 0 без вопроса: у старых заказов самовывоза стоимость считается согласованной.
+UPDATE orders SET delivery_cost_agreed = true WHERE delivery_method = 'pickup' AND delivery_cost_agreed IS NULL AND delivery_cost_mdl = 0;

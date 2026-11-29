@@ -1,4 +1,4 @@
-import { legacyQuery, many, transaction } from "@/lib/db";
+import { legacyQuery, many, one, transaction } from "@/lib/db";
 import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
@@ -8,6 +8,7 @@ import { conditionLabel } from "@/lib/parts-db";
 import { savePrivateImage } from "@/lib/reference-db";
 import { parsePhotos, type Photo } from "@/lib/photos";
 import { clientDiscount, discountedPrice } from "@/lib/client-pricing";
+import { recordOrderIssued, recordOrderReturned, recordReturnDecision, writeEntry } from "@/lib/money-db";
 
 type Row = Record<string, string | number | null>;
 
@@ -39,7 +40,16 @@ const transitions: Record<string, OrderStatus[]> = {
   cancelled: [],
   returned: [],
 };
-export const nextStatuses = (status: string) => transitions[status] ?? [];
+/**
+ * П13: самовывоз можно выдать сразу из «Подтверждён» — клиент часто ждёт у точки, — а «Отправлен»
+ * бывает только у доставки. Без способа получения (старые вызовы) — прежние переходы.
+ */
+export const nextStatuses = (status: string, method?: string): OrderStatus[] => {
+  const base = transitions[status] ?? [];
+  if (method === undefined) return base;
+  if (method === "pickup") return status === "confirmed" ? ["ready", "issued", "cancelled"] : base.filter((item) => item !== "shipped");
+  return base;
+};
 const needsComment: OrderStatus[] = ["cancelled", "returned"];
 
 /* ---------- Чтение ---------- */
@@ -103,7 +113,18 @@ export type OrderDetail = OrderListRow & {
   deliveryMethod: string; deliveryCostAgreed: boolean; againstAdvice: boolean; restricted: boolean; items: OrderItem[]; history: HistoryEntry[];
   issuePhotos: Photo[]; receiptToken: string | null; receiptAt: string | null; totalRub: number | null;
   stockWritten: boolean; cancelReason: string; next: OrderStatus[];
+  /** П13: способ доставки после разговора (маршрутка, наша машина, почта, другое), дата и время. */
+  deliveryWay: string; deliveryAt: string; messageSentAt: string | null; messageSentStatus: string;
 };
+
+export const deliveryWays = [
+  { id: "minibus", label: "Маршрутка" },
+  { id: "own_car", label: "Наша машина" },
+  { id: "post", label: "Почта" },
+  { id: "other", label: "Другое" },
+] as const;
+export const deliveryWayLabel = (id: string) => deliveryWays.find((item) => item.id === id)?.label ?? "";
+const isPickup = (method: unknown) => String(method ?? "") === "pickup";
 
 export async function orderDetail(id: number): Promise<OrderDetail | null> {
   const row = (await legacyQuery.get<Row>("SELECT * FROM orders WHERE id=?", [id]));
@@ -125,7 +146,8 @@ export async function orderDetail(id: number): Promise<OrderDetail | null> {
     name: String(row.name), phoneMasked: maskPhone(String(row.phone)), phone: String(row.phone),
     totalMdl: Number(row.total_mdl), totalRub: row.total_rub === null ? null : Number(row.total_rub),
     deliveryCostMdl: Number(row.delivery_cost_mdl ?? 0), deliveryTitle: String(row.delivery_title),
-    deliveryMethod: String(row.delivery_method), deliveryCostAgreed: String(row.delivery_cost_agreed) === 'true' || row.delivery_cost_agreed === 1, paymentTitle: String(row.payment_title), paymentMethod: String(row.payment_method),
+    // Самовывоз — доставка 0 без вопроса: согласовывать нечего.
+    deliveryMethod: String(row.delivery_method), deliveryCostAgreed: isPickup(row.delivery_method) || String(row.delivery_cost_agreed) === 'true' || row.delivery_cost_agreed === 1, paymentTitle: String(row.payment_title), paymentMethod: String(row.payment_method),
     address: String(row.address), comment: String(row.comment), notes: String(row.notes ?? ""),
     source: String(row.source ?? "site"), summary: items.map((item) => `${item.name} × ${item.quantity}`).join(", "),
     againstAdvice: Number(row.against_advice ?? 0) === 1, restricted: items.some((item) => item.returnRestricted),
@@ -133,7 +155,9 @@ export async function orderDetail(id: number): Promise<OrderDetail | null> {
     receiptToken: (row.receipt_token as string | null) ?? null, receiptAt: (row.receipt_at as string | null) ?? null,
     stockWritten: Number(row.stock_written ?? 0) === 1, cancelReason: String(row.cancel_reason ?? ""),
     waitingMinutes: minutesWaiting(status, String(row.created_at)), version: Number(row.version ?? 1),
-    next: nextStatuses(status),
+    next: nextStatuses(status, String(row.delivery_method ?? "")),
+    deliveryWay: String(row.delivery_way ?? ""), deliveryAt: String(row.delivery_at ?? ""),
+    messageSentAt: (row.message_sent_at as string | null) ?? null, messageSentStatus: String(row.message_sent_status ?? ""),
   };
 }
 
@@ -163,10 +187,9 @@ export const stockReasons: Record<string, string> = {
 };
 
 async function writeMove(actor: Staff, productId: string, delta: number, reason: string, orderId: number | null, note = "", undoable = false) {
-return (await transaction(async () => {
-  (await legacyQuery.run<Row>("INSERT INTO stock_moves(product_id,delta,reason,order_id,actor_name,note,at,undo_until,undone) VALUES(?,?,?,?,?,?,?,?,0)", [productId, delta, reason, orderId, actor.name, note, now(), undoable ? new Date(Date.now() + undoWindowMs).toISOString() : null]));
-
-}));
+  const undoUntil = undoable ? new Date(Date.now() + undoWindowMs).toISOString() : null;
+  const row = await one<{ id: number }>("INSERT INTO stock_moves(product_id,delta,reason,order_id,actor_name,note,at,undo_until,undone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,0) RETURNING id", [productId, delta, reason, orderId, actor.name, note, now(), undoUntil]);
+  return { id: Number(row?.id), undoUntil };
 }
 
 export async function currentStock(productId: string) {
@@ -197,59 +220,59 @@ export async function listStockMoves(productId?: string): Promise<StockMove[]> {
   }));
 }
 
-/** «−1 продано офлайн»: отменить можно в течение пяти минут. */
-export async function sellOffline(actor: Staff, productId: string) {
+/**
+ * «−1 продано офлайн» (П12). Остаток, движение склада и поступление денег — одной транзакцией:
+ * не пройдёт одно — не запишется ничего. Цена — та, что назвал оператор (по умолчанию цена сайта).
+ * Отменить можно в течение пяти минут: отмена — обратные записи, исходные не удаляются.
+ */
+export async function sellOffline(actor: Staff, productId: string, price?: unknown) {
 return (await transaction(async () => {
-  
-  
-  try {
-    const row = (await legacyQuery.get<Row>("SELECT name,stock FROM catalog_products WHERE id=? FOR UPDATE", [productId]));
-    if (!row) throw new Error("Деталь не найдена.");
-    if (Number(row.stock) < 1) throw new Error("Остаток уже ноль — списывать нечего.");
-    (await legacyQuery.run<Row>("UPDATE catalog_products SET stock=stock-1, sold_at=? WHERE id=?", [now(), productId]));
-    (await writeMove(actor, productId, -1, "offline_sale", null, "", true));
-    
-    (await audit(actor, "Продано офлайн", `${productId}: ${row.name}, остаток ${Number(row.stock) - 1}`));
-  } catch (error) {
-    
-    throw error;
-  }
-
+  const row = (await legacyQuery.get<Row>("SELECT name,stock,price_mdl,price_mode FROM catalog_products WHERE id=? FOR UPDATE", [productId]));
+  if (!row) throw new Error("Деталь не найдена.");
+  if (Number(row.stock) < 1) throw new Error("Остаток уже ноль — списывать нечего.");
+  const typed = price === undefined || price === null || price === "" ? (row.price_mdl === null ? NaN : Number(row.price_mdl)) : Number(String(price).replace(",", ".").replace(/\s/g, ""));
+  if (!Number.isFinite(typed) || typed < 0 || typed > 10_000_000) throw new Error("Укажите цену продажи в рублях ПМР.");
+  const amount = Math.round(typed);
+  (await legacyQuery.run<Row>("UPDATE catalog_products SET stock=stock-1, sold_at=? WHERE id=?", [now(), productId]));
+  const move = await writeMove(actor, productId, -1, "offline_sale", null, `${amount} руб.`, true);
+  await writeEntry({ kind: "offline_sale", amountRub: amount, actor, productId, stockMoveId: move.id, note: String(row.name) });
+  (await audit(actor, "Продано офлайн", `${productId}: ${row.name}, ${amount} руб., остаток ${Number(row.stock) - 1}`));
+  return { moveId: move.id, undoUntil: move.undoUntil, amount, stock: Number(row.stock) - 1 };
 }));
 }
 
 export async function undoStockMove(actor: Staff, moveId: number) {
 return (await transaction(async () => {
-  
-  
-  try {
-    const row = (await legacyQuery.get<Row>("SELECT * FROM stock_moves WHERE id=? FOR UPDATE", [moveId]));
-    if (!row) throw new Error("Запись не найдена.");
-    if (Number(row.undone) === 1) throw new Error("Эта запись уже отменена.");
-    if (!row.undo_until || new Date(String(row.undo_until)).getTime() <= Date.now()) throw new Error("Отменить можно только в течение пяти минут. Поправьте остаток вручную.");
-    (await legacyQuery.run<Row>("UPDATE catalog_products SET stock=stock-? WHERE id=?", [Number(row.delta), String(row.product_id)]));
-    (await legacyQuery.run<Row>("UPDATE stock_moves SET undone=1 WHERE id=?", [moveId]));
-    (await writeMove(actor, String(row.product_id), -Number(row.delta), "offline_undo", null, `Отмена записи № ${moveId}`));
-    
-    (await audit(actor, "Отмена списания", `Запись № ${moveId}`));
-  } catch (error) {
-    
-    throw error;
-  }
-
+  const row = (await legacyQuery.get<Row>("SELECT * FROM stock_moves WHERE id=? FOR UPDATE", [moveId]));
+  if (!row) throw new Error("Запись не найдена.");
+  if (Number(row.undone) === 1) throw new Error("Эта запись уже отменена.");
+  if (!row.undo_until || new Date(String(row.undo_until)).getTime() <= Date.now()) throw new Error("Отменить можно только в течение пяти минут. Поправьте остаток вручную.");
+  const productId = String(row.product_id);
+  (await legacyQuery.run<Row>("UPDATE catalog_products SET stock=stock-? WHERE id=?", [Number(row.delta), productId]));
+  (await legacyQuery.run<Row>("UPDATE stock_moves SET undone=1 WHERE id=?", [moveId]));
+  (await writeMove(actor, productId, -Number(row.delta), "offline_undo", null, `Отмена записи № ${moveId}`));
+  // Деньги — тоже обратной строкой: продажа остаётся в журнале, рядом — её отмена с минусом.
+  const sale = await one<{ id: number; amount_rub: number; note: string }>("SELECT id, amount_rub, note FROM money_entries WHERE stock_move_id=$1 AND kind='offline_sale'", [moveId]);
+  if (sale) await writeEntry({ kind: "offline_undo", amountRub: -Number(sale.amount_rub), actor, productId, reversesId: Number(sale.id), note: `Отмена: ${sale.note}` });
+  (await audit(actor, "Отмена списания", `Запись № ${moveId}`));
+  const stock = await one<{ stock: number }>("SELECT stock FROM catalog_products WHERE id=$1", [productId]);
+  return { stock: Number(stock?.stock ?? 0) };
 }));
 }
 
 /* ---------- Смена статуса ---------- */
 
-export async function changeStatus(actor: Staff, id: number, status: string, version: unknown, comment = "") {
+export async function changeStatus(actor: Staff, id: number, status: string, version: unknown, comment = "", expectedFrom?: unknown) {
 return (await transaction(async () => {
   
   
   try {
     const row = (await lockedRow(id, version));
     const from = String(row.status);
-    if (!nextStatuses(from).includes(status as OrderStatus)) throw new Error(`Из «${statusLabel(from)}» нельзя перейти в «${statusLabel(status)}».`);
+    // П13: кнопка шлёт статус, из которого её нажали. Второй клик двойного нажатия приходит уже
+    // после смены — и не переводит заказ дальше, в соседний статус.
+    if (typeof expectedFrom === "string" && expectedFrom && expectedFrom !== from) throw new Error(`Статус уже «${statusLabel(from)}». Обновлено без вас или это повторное нажатие.`);
+    if (!nextStatuses(from, String(row.delivery_method ?? "")).includes(status as OrderStatus)) throw new Error(`Из «${statusLabel(from)}» нельзя перейти в «${statusLabel(status)}».`);
     const note = comment.trim().slice(0, 500);
     if (needsComment.includes(status as OrderStatus) && note.length < 3) throw new Error("Напишите причину — без неё отмену и возврат не проводим.");
     const items = (await legacyQuery.all<Row>("SELECT product_id, name, quantity FROM order_items WHERE order_id=?", [id]));
@@ -276,7 +299,13 @@ return (await transaction(async () => {
       (await legacyQuery.run<Row>("UPDATE orders SET stock_written=0 WHERE id=?", [id]));
     }
 
-    if (status === "issued") (await legacyQuery.run<Row>("UPDATE orders SET issued_at=? WHERE id=?", [now(), id]));
+    if (status === "issued") {
+      (await legacyQuery.run<Row>("UPDATE orders SET issued_at=? WHERE id=?", [now(), id]));
+      // П12: поступление создаётся при выдаче — по строке на позицию и на доставку.
+      await recordOrderIssued(actor, id);
+    }
+    // Возврат уменьшает выручку отдельной строкой «−», строки выдачи не трогаются.
+    if (status === "returned") await recordOrderReturned(actor, id);
     if (status === "cancelled") (await legacyQuery.run<Row>("UPDATE orders SET cancel_reason=? WHERE id=?", [note, id]));
     (await legacyQuery.run<Row>("UPDATE orders SET status=?, version=version+1 WHERE id=?", [status, id]));
     (await legacyQuery.run<Row>("INSERT INTO order_status_history(order_id,from_status,to_status,actor_name,comment,at) VALUES(?,?,?,?,?,?)", [id, from, status, actor.name, note, now()]));
@@ -312,9 +341,36 @@ return (await transaction(async () => {
   if (!method) throw new Error("Выберите способ получения.");
   const value = (typeof address === "string" ? address.trim() : "").slice(0, 200);
   if (method.needsAddress && !value) throw new Error("Для доставки нужен адрес.");
-  (await legacyQuery.run<Row>("UPDATE orders SET delivery_method=?, delivery_title=?, address=?, delivery_cost_agreed=CASE WHEN delivery_method=? THEN delivery_cost_agreed ELSE NULL END, version=version+1 WHERE id=?", [method.id, method.title, method.needsAddress ? value : "", method.id, id]));
+  if (isPickup(method.id)) {
+    // Самовывоз: доставка 0 и считается согласованной — оператору не нужно сохранять ноль руками.
+    (await legacyQuery.run<Row>("UPDATE orders SET delivery_method=?, delivery_title=?, address='', delivery_cost_mdl=0, delivery_cost_agreed=true, delivery_way=NULL, delivery_at=NULL, version=version+1 WHERE id=?", [method.id, method.title, id]));
+  } else {
+    (await legacyQuery.run<Row>("UPDATE orders SET delivery_method=?, delivery_title=?, address=?, delivery_cost_agreed=CASE WHEN delivery_method=? THEN delivery_cost_agreed ELSE NULL END, version=version+1 WHERE id=?", [method.id, method.title, method.needsAddress ? value : "", method.id, id]));
+  }
   (await audit(actor, "Способ получения", `№ ${id + 1000}: ${method.title}`));
 
+}));
+}
+
+/**
+ * П13: тарифов по зонам нет. После разговора оператор выбирает способ (маршрутка, наша машина,
+ * почта, другое) и вводит стоимость, дату и время — всё одной кнопкой, стоимость сразу согласована.
+ */
+export async function setDeliveryPlan(actor: Staff, id: number, input: Record<string, unknown>, version: unknown) {
+return (await transaction(async () => {
+  const row = (await lockedRow(id, version));
+  if (isPickup(row.delivery_method)) throw new Error("Это самовывоз: доставка 0, планировать нечего.");
+  const way = deliveryWays.find((item) => item.id === input.way);
+  if (!way) throw new Error("Выберите, как везём: маршрутка, наша машина, почта или другое.");
+  const cost = Number(input.cost);
+  if (!Number.isSafeInteger(cost) || cost < 0 || cost > 1_000_000) throw new Error("Проверьте стоимость доставки.");
+  const date = typeof input.date === "string" ? input.date.trim() : "";
+  const time = typeof input.time === "string" ? input.time.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new Error("Укажите дату доставки.");
+  if (time && !/^\d{2}:\d{2}$/.test(time)) throw new Error("Проверьте время доставки.");
+  const at = time ? `${date} ${time}` : date;
+  (await legacyQuery.run<Row>("UPDATE orders SET delivery_way=?, delivery_cost_mdl=?, delivery_cost_agreed=true, delivery_at=?, version=version+1 WHERE id=?", [way.id, cost, at, id]));
+  (await audit(actor, "Доставка согласована", `№ ${id + 1000}: ${way.label}, ${cost} руб., ${at}`));
 }));
 }
 
@@ -436,11 +492,15 @@ return (await transaction(async () => {
     (await legacyQuery.run<Row>(`INSERT INTO orders(idempotency_key,token,name,phone,contact_method,delivery_method,delivery_title,address,
         payment_method,payment_title,comment,total_mdl,total_rub,created_at,source)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'call')`, [`call-${randomUUID()}`, token, name, phone, "call", delivery.id, delivery.title, address, payment.id, payment.title, (typeof input.comment === "string" ? input.comment.trim() : "").slice(0, 500), totalMdl, totalRub, now()]));
+    if (isPickup(delivery.id)) (await legacyQuery.run<Row>("UPDATE orders SET delivery_cost_agreed=true WHERE token=?", [token]));
     const created = Number((await legacyQuery.get<Row>("SELECT id FROM orders WHERE token=?", [token]))?.id);
     for (const line of lines) await legacyQuery.run<Row>("INSERT INTO order_items(order_id,product_id,name,quantity,unit_price_mdl,unit_price_rub,unit_cost_mdl) VALUES(?,?,?,?,?,?,?)", [created, line.id, line.name, line.quantity, line.priceMdl, line.priceRub, line.cost]);
     (await legacyQuery.run<Row>("INSERT INTO order_status_history(order_id,from_status,to_status,actor_name,comment,at) VALUES(?,?,?,?,?,?)", [created, "", "received", actor.name, "Заказ принят по телефону", now()]));
     
     (await audit(actor, "Заказ по телефону", `№ ${created + 1000}: ${lines.length} поз., ${totalMdl} руб.`));
+    // П13: клиент на линии и наличие оператор уже проверил — заказ сразу подтверждается
+    // (остаток списывается в той же транзакции; не хватает деталей — заказ не создаётся вовсе).
+    if (input.confirmNow === true) await changeStatus(actor, created, "confirmed", undefined, "Подтверждён во время звонка");
     return { id: created, number: created + 1000 };
   } catch (error) {
     
@@ -490,7 +550,9 @@ return (await transaction(async () => {
     const photo = typeof raw === "string" ? { src: raw, closeup: false } : (raw as Photo);
     return { src: await savePrivateImage(String(photo?.src ?? ""), 900_000), closeup: Boolean(photo?.closeup) };
   }))).filter((photo) => photo.src) : [];
-  (await legacyQuery.run<Row>("INSERT INTO order_returns(order_id,product_id,product_name,inspection,photos_json,decision,amount_mdl,reason,actor_name,at) VALUES(?,?,?,?,?,?,?,?,?,?)", [orderId, productId, item.name, (typeof input.inspection === "string" ? input.inspection.trim() : "").slice(0, 1000), JSON.stringify(photos), decision, amount, reason, actor.name, now()]));
+  const saved = await one<{ id: number }>("INSERT INTO order_returns(order_id,product_id,product_name,inspection,photos_json,decision,amount_mdl,reason,actor_name,at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id", [orderId, productId, item.name, (typeof input.inspection === "string" ? input.inspection.trim() : "").slice(0, 1000), JSON.stringify(photos), decision, amount, reason, actor.name, now()]);
+  // П12: деньги, отданные покупателю, — отдельная строка «−» в журнале денег.
+  await recordReturnDecision(actor, orderId, Number(saved?.id), productId, amount);
   (await audit(actor, "Решение по возврату", `№ ${order.number}: ${item.name} — ${returnDecisions.find((option) => option.id === decision)?.label}, ${amount} руб.`));
 
 }));
@@ -547,6 +609,27 @@ return (await transaction(async () => {
   (await audit(actor, "Чек выдан", `№ ${order.number}`));
   return { token, created: true, expiresAt: expires };
 
+}));
+}
+
+/**
+ * П13: «Выдать + чек» — одна кнопка. Статус «Выдан», поступление денег и чек — одной транзакцией.
+ * В ответе — ссылка на чек и готовый текст сообщения с этой ссылкой.
+ */
+export async function issueWithReceipt(actor: Staff, id: number, version: unknown, origin: string, expectedFrom?: unknown) {
+return (await transaction(async () => {
+  await changeStatus(actor, id, "issued", version, "", expectedFrom);
+  const receipt = await buildReceipt(actor, id, undefined, origin);
+  return receipt;
+}));
+}
+
+/** Отметка «сообщение отправлено» — только по нажатию оператора: открыть Viber ещё не значит отправить. */
+export async function markMessageSent(actor: Staff, id: number, version: unknown) {
+return (await transaction(async () => {
+  const row = (await lockedRow(id, version));
+  (await legacyQuery.run<Row>("UPDATE orders SET message_sent_at=?, message_sent_status=?, version=version+1 WHERE id=?", [now(), String(row.status), id]));
+  (await audit(actor, "Сообщение клиенту отправлено", `№ ${id + 1000}: ${statusLabel(String(row.status))}`));
 }));
 }
 
@@ -610,8 +693,11 @@ return (await transaction(async () => {
 const money = (value: number) => `${value.toLocaleString("ru-RU")} руб.`;
 
 /** Готовый текст для Viber или Telegram: оператор копирует и отправляет. */
-export function messageTemplates(order: OrderDetail, settings: CheckoutSettings) {
+export function messageTemplates(order: OrderDetail, settings: CheckoutSettings, origin = "") {
   const total = order.totalMdl + order.deliveryCostMdl;
+  // П13: ссылка на чек сразу в тексте — оператор отправляет одно сообщение, а не два.
+  const receiptUrl = order.receiptToken && origin ? `${origin}/receipt/${order.receiptToken}` : "";
+  const plan = order.deliveryWay ? `${deliveryWayLabel(order.deliveryWay)}${order.deliveryAt ? `, ${order.deliveryAt}` : ""}` : "";
   const items = order.items.map((item) => `${item.name} × ${item.quantity}`).join("; ");
   const totalRu = order.deliveryCostAgreed ? `Итого ${money(total)}` : `Детали ${money(order.totalMdl)}, стоимость доставки уточняется`;
   const totalRo = order.deliveryCostAgreed ? `Total ${money(total)}` : `Piese ${money(order.totalMdl)}, costul livrării urmează să fie confirmat`;
@@ -619,8 +705,8 @@ export function messageTemplates(order: OrderDetail, settings: CheckoutSettings)
     received: `Здравствуйте, ${order.name}! Это NAA.md. Получили ваш заказ № ${order.number}: ${items}. Проверяем наличие и перезвоним с ${settings.operatorHours}.`,
     confirmed: `Здравствуйте, ${order.name}! Заказ № ${order.number} подтверждён: ${items}. ${totalRu}. Оплата: ${order.paymentTitle.toLowerCase()}. Получение: ${order.deliveryTitle.toLowerCase()}.`,
     ready: `Здравствуйте, ${order.name}! Заказ № ${order.number} готов к выдаче. ${settings.pickupAddress}, точка работает ${settings.pickupHours}. Итого ${money(total)}.`,
-    shipped: `Здравствуйте, ${order.name}! Заказ № ${order.number} отправлен. Как получите — осмотрите деталь и проверьте метки. Итого ${money(total)}.`,
-    issued: `Здравствуйте, ${order.name}! Заказ № ${order.number} выдан, спасибо за покупку. Чек и условия возврата — по ссылке в сообщении.`,
+    shipped: `Здравствуйте, ${order.name}! Заказ № ${order.number} отправлен${plan ? ` (${plan})` : ""}. Как получите — осмотрите деталь и проверьте метки. Итого ${money(total)}.`,
+    issued: `Здравствуйте, ${order.name}! Заказ № ${order.number} выдан, спасибо за покупку. ${receiptUrl ? `Чек и условия возврата: ${receiptUrl}` : "Чек и условия возврата пришлём отдельным сообщением."}`,
     cancelled: `Здравствуйте, ${order.name}! Заказ № ${order.number} отменён. Причина: ${order.cancelReason || "по договорённости"}. Если нужна другая деталь — звоните с ${settings.operatorHours}.`,
     returned: `Здравствуйте, ${order.name}! По заказу № ${order.number} оформлен возврат. Решение и сумму назовёт оператор.`,
   };
@@ -629,7 +715,7 @@ export function messageTemplates(order: OrderDetail, settings: CheckoutSettings)
     confirmed: `Bună ziua, ${order.name}! Comanda nr. ${order.number} este confirmată: ${items}. ${totalRo}. Plata: ${order.paymentTitle.toLowerCase()}. Primire: ${order.deliveryTitle.toLowerCase()}.`,
     ready: `Bună ziua, ${order.name}! Comanda nr. ${order.number} este pregătită. ${settings.pickupAddress}, punctul lucrează ${settings.pickupHours}. Total ${money(total)}.`,
     shipped: `Bună ziua, ${order.name}! Comanda nr. ${order.number} a fost expediată. La primire examinați piesa și verificați marcajele. Total ${money(total)}.`,
-    issued: `Bună ziua, ${order.name}! Comanda nr. ${order.number} a fost predată, vă mulțumim. Bonul și condițiile de retur — în linkul din mesaj.`,
+    issued: `Bună ziua, ${order.name}! Comanda nr. ${order.number} a fost predată, vă mulțumim. ${receiptUrl ? `Bonul și condițiile de retur: ${receiptUrl}` : "Bonul și condițiile de retur vi le trimitem separat."}`,
     cancelled: `Bună ziua, ${order.name}! Comanda nr. ${order.number} a fost anulată. Motiv: ${order.cancelReason || "prin înțelegere"}.`,
     returned: `Bună ziua, ${order.name}! Pentru comanda nr. ${order.number} a fost întocmit un retur. Decizia și suma le comunică operatorul.`,
   };

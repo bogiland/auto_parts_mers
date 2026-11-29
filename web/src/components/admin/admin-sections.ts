@@ -1,4 +1,4 @@
-import { Boxes, Car, ChartNoAxesCombined, ClipboardList, Contact, Download, FileText, LayoutDashboard, LayoutTemplate, Library, Package, Settings, Shield, Undo2, Users, Wallet } from "lucide-react";
+import { Boxes, Car, ChartNoAxesCombined, ClipboardList, Contact, Download, FileText, LayoutDashboard, LayoutTemplate, Library, Package, Receipt, Settings, Shield, Undo2, Users, Wallet } from "lucide-react";
 
 export const sections = {
   dashboard: { label: "Дашборд", group: "Обзор", icon: LayoutDashboard, subtitle: "Сводка работы магазина" },
@@ -16,10 +16,12 @@ export const sections = {
   donors: { label: "Доноры", group: "Склад", icon: Car, subtitle: "Машины, с которых снимают детали" },
   import: { label: "Импорт", group: "Склад", icon: Download, subtitle: "Обновление склада из CSV" },
   reference: { label: "Справочники", group: "Склад", icon: Library, subtitle: "Категории, типы деталей, марки и бренды", owner: true },
-  money: { label: "Деньги", group: "Финансы", icon: Wallet, subtitle: "Суммы заказов и валовая прибыль", owner: true },
+  money: { label: "Деньги", group: "Финансы", icon: Wallet, subtitle: "Поступления, возвраты, расходы и прибыль за период", owner: true },
+  expenses: { label: "Расходы", group: "Финансы", icon: Receipt, subtitle: "Покупка доноров, разборка, аренда, реклама — в руб. ПМР", owner: true },
   reports: { label: "Отчёты", group: "Финансы", icon: ChartNoAxesCombined, subtitle: "Показатели продаж", owner: true },
   costs: { label: "Себестоимость", group: "Финансы", icon: Boxes, subtitle: "Закупочная стоимость деталей", owner: true },
-  export: { label: "Экспорт", group: "Финансы", icon: Download, subtitle: "Выгрузка заказов", owner: true },
+  // П13: экспорт теперь кнопкой в «Заказах». Раздел скрыт из меню, адрес /admin/export ведёт в «Заказы».
+  export: { label: "Экспорт", group: "Финансы", icon: Download, subtitle: "Выгрузка заказов", owner: true, hidden: true },
   pages: { label: "Страницы", group: "Сайт", icon: LayoutTemplate, subtitle: "Текст, фото и порядок страниц сайта", owner: true },
   news: { label: "Новости", group: "Сайт", icon: FileText, subtitle: "Статьи и публикации", owner: true },
   advertising: { label: "Реклама на сайте", group: "Маркетинг", icon: LayoutTemplate, subtitle: "Места, баннеры и отчёты", owner: true },

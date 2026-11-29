@@ -51,6 +51,19 @@ const filters = [
 
 type PartsPage = { rows: PartListRow[]; total: number; page: number; pages: number; pageSize: number };
 
+/** Плашка «Отменить» переживает переход по страницам списка и обновление вкладки: до конца своих 5 минут. */
+type Undo = { moveId: number; partId: string; name: string; amount: number; until: string };
+const undoKey = "naa:admin:offline-undo";
+// Часы — вне компонента: вызываются из обработчиков и таймера, а не при отрисовке.
+const nowMs = () => Date.now();
+function readUndos(): Undo[] {
+  try { if (typeof window === "undefined") return []; const list = JSON.parse(window.sessionStorage.getItem(undoKey) ?? "[]") as Undo[]; return Array.isArray(list) ? list.filter((item) => Date.parse(item.until) > Date.now()) : []; }
+  catch { return []; }
+}
+function writeUndos(list: Undo[]) {
+  try { window.sessionStorage.setItem(undoKey, JSON.stringify(list)); } catch { /* без хранилища плашка живёт до ухода со страницы */ }
+}
+
 /**
  * П11: список деталей приходит страницами по 40 строк: поиск и фильтр выполняет сервер (SQL до LIMIT),
  * поэтому находится любая деталь склада. Фильтр, поиск и страница — в адресе: ссылкой можно поделиться,
@@ -99,6 +112,53 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
   const visible = page.rows;
   const text = initialQuery.trim();
 
+  /*
+   * П12: «−1» открывает поле цены с подставленной ценой сайта. Продажа пишет склад и деньги одной
+   * транзакцией на сервере. Список после продажи НЕ перезапрашивается: остаток меняется прямо
+   * в строке, и строка не уезжает из-под курсора (в фильтрах «Остаток 0» и «Давно не продавалась»
+   * перезапрос выкинул бы или добавил её). Плашка «Отменить» живёт ровно до undoUntil с сервера — 5 минут.
+   */
+  const [selling, setSelling] = useState<{ id: string; price: string } | null>(null);
+  const [stockNow, setStockNow] = useState<Record<string, number>>({});
+  const [seenRows, setSeenRows] = useState(page.rows);
+  if (seenRows !== page.rows) { setSeenRows(page.rows); setStockNow({}); }
+  const [undos, setUndos] = useState<Undo[]>([]);
+  // Хранилище вкладки читается после первой отрисовки: сервер его не видит, иначе разметка разойдётся.
+  const [restored, setRestored] = useState(false);
+  useEffect(() => { const frame = requestAnimationFrame(() => { setUndos((current) => [...current, ...readUndos().filter((saved) => !current.some((item) => item.moveId === saved.moveId))]); setRestored(true); }); return () => cancelAnimationFrame(frame); }, []);
+  const [clock, setClock] = useState(nowMs);
+  useEffect(() => {
+    if (!undos.length) return;
+    const timer = setInterval(() => setClock(nowMs()), 1000);
+    return () => clearInterval(timer);
+  }, [undos.length]);
+  const liveUndos = undos.filter((item) => Date.parse(item.until) > clock);
+  const undoSnapshot = JSON.stringify(liveUndos);
+  // Пишем только после того, как сохранённое прочитано: иначе первая отрисовка затёрла бы его пустым списком.
+  useEffect(() => { if (restored) writeUndos(JSON.parse(undoSnapshot) as Undo[]); }, [undoSnapshot, restored]);
+
+  async function sell(part: PartListRow, price: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await staffCall<{ moveId: number; undoUntil: string; amount: number; stock: number }>("parts", { action: "sell-offline", id: part.id, price });
+      setStockNow((current) => ({ ...current, [part.id]: result.stock }));
+      setUndos((current) => [{ moveId: result.moveId, partId: part.id, name: part.nameRu, amount: result.amount, until: result.undoUntil }, ...current].slice(0, 5));
+      setClock(nowMs());
+      setSelling(null);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось списать"); }
+    finally { setBusy(false); }
+  }
+  async function undo(item: Undo) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await staffCall<{ stock: number }>("parts", { action: "undo-move", id: item.moveId });
+      setStockNow((current) => ({ ...current, [item.partId]: result.stock }));
+      setUndos((current) => current.filter((row) => row.moveId !== item.moveId));
+      setNotice(`Продажа «${item.name}» отменена: остаток и выручка вернулись обратными записями.`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось отменить"); }
+    finally { setBusy(false); }
+  }
+
   async function run(body: Record<string, unknown>, success: string) {
     setBusy(true); setError(""); setNotice("");
     try { await staffCall("parts", body); setNotice(success); router.refresh(); return true; }
@@ -116,6 +176,14 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
     <div className="admin-table-tools"><input aria-label="Поиск по деталям" onChange={(event) => search(event.target.value)} placeholder="Артикул, название, машина или место" value={query} /><small className="admin-muted" data-parts-total>Найдено: {page.total}</small></div>
     {notice && <p className="admin-success" role="status">{notice}</p>}
     {error && !edit && <p className="admin-error" role="alert">{error}</p>}
+    {/* Плашки «Отменить» — поверх страницы внизу экрана: список под курсором не сдвигается. */}
+    {liveUndos.length > 0 && <div className="admin-undo-stack">{liveUndos.map((item) => {
+      const left = Math.max(0, Math.ceil((Date.parse(item.until) - clock) / 1000));
+      return <div className="admin-success admin-row" data-undo-bar={item.moveId} key={item.moveId} role="status">
+        <span>Продано офлайн: «{item.name}» за {money(item.amount)} Отменить можно ещё {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}.</span>
+        <button className="admin-ghost-button" data-undo={item.moveId} disabled={busy} onClick={() => void undo(item)} type="button"><Undo2 size={14} />Отменить</button>
+      </div>;
+    })}</div>}
 
     <div className="admin-list">
       {visible.map((part) => <div className="admin-card admin-part-row" key={part.id}>
@@ -128,16 +196,22 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
           <small>{part.sku || "без артикула"}{part.donorTitle ? ` · ${part.donorTitle}` : ""} · {conditionLabel(part.condition)}{part.location ? ` · ${part.location}` : ""}</small>
         </span>
         <span className="admin-part-price">{part.priceMode === "fixed" && part.priceMdl !== null ? money(part.priceMdl) : "по запросу"}</span>
-        <span className="admin-part-stock">{part.stock} шт.</span>
+        <span className="admin-part-stock" data-part-stock={part.id}>{stockNow[part.id] ?? part.stock} шт.</span>
         <span className="admin-part-status">
           {part.hidden ? <span className="admin-chip" data-status="closed">скрыта</span> : part.stock === 0 ? <span className="admin-chip" data-status="received">нет в наличии</span> : <span className="admin-chip" data-status="issued">на сайте</span>}
         </span>
         <span className="admin-part-actions">
-          <button aria-label="Продано офлайн, минус один" className="admin-icon-button" disabled={busy || part.stock < 1} onClick={async () => void (await run({ action: "sell-offline", id: part.id }, "Списано: −1. Отменить можно в течение пяти минут."))} title="−1 продано офлайн" type="button"><Minus size={16} /></button>
+          <button aria-label="Продано офлайн, минус один" className="admin-icon-button" data-sell={part.id} disabled={busy || (stockNow[part.id] ?? part.stock) < 1} onClick={() => setSelling({ id: part.id, price: part.priceMdl === null ? "" : String(part.priceMdl) })} title="−1 продано офлайн" type="button"><Minus size={16} /></button>
           <button aria-label="История остатка" className="admin-icon-button" disabled={busy} onClick={() => void open(part.id, true)} type="button"><History size={16} /></button>
           <button aria-label={part.hidden ? "Показать на сайте" : "Скрыть с сайта"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "part-hidden", id: part.id, hidden: !part.hidden }, part.hidden ? "Деталь снова на сайте" : "Деталь скрыта"))} type="button">{part.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
           <button aria-label="Изменить" className="admin-icon-button" onClick={() => void open(part.id, false)} type="button"><Pencil size={16} /></button>
         </span>
+        {selling?.id === part.id && <form className="admin-sell-form" data-sell-form={part.id} onSubmit={(event) => { event.preventDefault(); void sell(part, selling.price); }}>
+          <label className="admin-field">Продано за, руб. ПМР<input autoFocus inputMode="numeric" min="0" name="price" onChange={(event) => setSelling({ id: part.id, price: event.target.value })} required type="number" value={selling.price} /></label>
+          <button className="admin-button" data-sell-confirm disabled={busy || selling.price === ""} type="submit">Продать −1</button>
+          <button className="admin-ghost-button" onClick={() => setSelling(null)} type="button">Отмена</button>
+          <small className="admin-muted">{part.priceMdl === null ? "У детали нет цены на сайте — впишите, за сколько продали." : "Подставлена цена сайта. Продали дешевле — исправьте."}</small>
+        </form>}
       </div>)}
       {!visible.length && <div className="admin-card admin-muted">{text || filter !== "all" ? "Ничего не найдено" : "Деталей пока нет. Нажмите «+ Деталь по шагам»."}</div>}
     </div>

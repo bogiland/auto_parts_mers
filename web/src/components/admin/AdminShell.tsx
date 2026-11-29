@@ -34,7 +34,7 @@ export function AdminShell({ section, role, name, counts, children }: { section:
     const timer = setTimeout(async () => { setSearching(true); fetch(`/api/staff/search?q=${encodeURIComponent(query)}`, { signal: controller.signal }).then(async (response) => response.ok ? response.json() : { results: [] }).then((data) => setResults(data.results ?? [])).catch(() => {}).finally(() => setSearching(false)); }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
-  const nav = Object.entries(sections).filter(([, item]) => !("owner" in item && item.owner && role !== "owner"));
+  const nav = Object.entries(sections).filter(([, item]) => !("owner" in item && item.owner && role !== "owner") && !("hidden" in item && item.hidden));
   const groups = [...new Set(nav.map(([, item]) => item.group))];
   const itemLink = (id: Section, compact = false) => { const item = sections[id]; const Icon = item.icon; return <Link aria-current={section === id ? "page" : undefined} className={`admin-nav-item ${section === id ? "is-active" : ""} ${compact ? "is-compact" : ""}`} href={`/admin/${id}`} onClick={() => setDrawer(false)} key={id}><Icon size={18} /><span>{item.label}</span>{!compact && counts[id] ? <small>{counts[id]}</small> : null}</Link>; };
   async function logout() { await fetch("/api/staff/logout", { method: "POST" }); localStorage.setItem("naa:staff-logout", String(Date.now())); router.replace("/admin/login"); router.refresh(); }
