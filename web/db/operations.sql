@@ -86,6 +86,15 @@ CREATE OR REPLACE FUNCTION crm_phone(raw text) RETURNS text LANGUAGE sql IMMUTAB
  SELECT CASE WHEN regexp_replace(raw,'\D','','g') LIKE '373%' THEN '+' || regexp_replace(regexp_replace(raw,'\D','','g'),'^3730','373')
  WHEN raw LIKE '+%' THEN '+' || regexp_replace(raw,'\D','','g') ELSE '+373' || regexp_replace(regexp_replace(raw,'\D','','g'),'^0+','') END
 $$;
+-- П14: обращение → предложение → заказ. Колонки нужны до функции ниже: она уже пишет в них.
+-- product_ids — детали, выбранные в обращении (с сайта приходит одна, оператор добавляет свои);
+-- orders.crm_case_id — из какого обращения создан заказ (ссылка в обе стороны вместе с crm_cases.order_id).
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS product_ids text[] NOT NULL DEFAULT '{}';
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_text text NOT NULL DEFAULT '';
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_prepared_at timestamptz;
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_sent_at timestamptz;
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_channel text NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS crm_case_id integer REFERENCES crm_cases(id) ON DELETE SET NULL;
 CREATE OR REPLACE FUNCTION crm_capture() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE cid integer; caseid integer; label text; src text; target integer;
 BEGIN
@@ -97,14 +106,22 @@ BEGIN
  ON CONFLICT(phone) DO UPDATE SET name=CASE WHEN crm_clients.name='' THEN EXCLUDED.name ELSE crm_clients.name END RETURNING id INTO cid;
  END IF;
  IF TG_TABLE_NAME='orders' THEN
-   SELECT id INTO caseid FROM crm_cases WHERE order_id=NEW.id;
+   -- П14: заказ, созданный из обращения, привязывается именно к нему, а не к последнему открытому.
+   target := NULLIF(to_jsonb(NEW)->>'crm_case_id','')::integer;
+   IF target IS NOT NULL AND EXISTS(SELECT 1 FROM crm_cases WHERE id=target) THEN
+     caseid := target; SELECT client_id INTO cid FROM crm_cases WHERE id=target;
+     UPDATE crm_cases SET order_id=NEW.id,updated_at=now() WHERE id=caseid AND order_id IS DISTINCT FROM NEW.id;
+   ELSE SELECT id INTO caseid FROM crm_cases WHERE order_id=NEW.id; END IF;
  ELSE SELECT id INTO caseid FROM crm_cases WHERE inquiry_id=NEW.id; END IF;
  IF caseid IS NULL THEN
    SELECT id INTO caseid FROM crm_cases WHERE client_id=cid AND stage NOT IN ('issued','refused') AND
     CASE WHEN TG_TABLE_NAME='orders' THEN order_id IS NULL ELSE inquiry_id IS NULL END ORDER BY updated_at DESC LIMIT 1 FOR UPDATE;
    IF caseid IS NULL THEN INSERT INTO crm_cases(client_id,need,source) VALUES(cid,label,src) RETURNING id INTO caseid; END IF;
    IF TG_TABLE_NAME='orders' THEN UPDATE crm_cases SET order_id=NEW.id,updated_at=now() WHERE id=caseid;
-   ELSE UPDATE crm_cases SET inquiry_id=NEW.id,updated_at=now() WHERE id=caseid; END IF;
+   ELSE UPDATE crm_cases SET inquiry_id=NEW.id,updated_at=now(),
+     -- П14: деталь из заявки «Узнать цену» сразу выбрана в обращении: оператор её не ищет заново.
+     product_ids=CASE WHEN NULLIF(to_jsonb(NEW)->>'product_id','') IS NULL OR (to_jsonb(NEW)->>'product_id')=ANY(product_ids) THEN product_ids ELSE product_ids || (to_jsonb(NEW)->>'product_id') END
+     WHERE id=caseid; END IF;
  END IF;
  IF TG_OP='INSERT' OR (TG_TABLE_NAME='orders' AND to_jsonb(OLD)->>'status' IS DISTINCT FROM to_jsonb(NEW)->>'status') THEN
    INSERT INTO crm_events(client_id,case_id,actor,title,detail) VALUES(cid,caseid,'Система',label,COALESCE(to_jsonb(NEW)->>'status','new'));
@@ -267,3 +284,38 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS message_sent_at text;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS message_sent_status text;
 -- Самовывоз — доставка 0 без вопроса: у старых заказов самовывоза стоимость считается согласованной.
 UPDATE orders SET delivery_cost_agreed = true WHERE delivery_method = 'pickup' AND delivery_cost_agreed IS NULL AND delivery_cost_mdl = 0;
+
+-- П14 · ссылки «обращение ↔ заказ» и детали обращения для старых записей.
+UPDATE orders o SET crm_case_id = k.id FROM crm_cases k WHERE k.order_id = o.id AND o.crm_case_id IS NULL;
+UPDATE crm_cases k SET product_ids = ARRAY[i.product_id] FROM inquiries i
+  WHERE i.id = k.inquiry_id AND NULLIF(i.product_id, '') IS NOT NULL AND k.product_ids = '{}';
+-- Старое «Предложение отправлено» ставилось уже при подготовке текста. Время отправки у таких
+-- записей неизвестно: offer_sent_at остаётся пустым, этап не трогаем.
+CREATE INDEX IF NOT EXISTS crm_cases_open ON crm_cases (stage, updated_at) WHERE stage NOT IN ('issued','refused');
+
+-- П15 · род типа детали для названия: «Зеркало левое», «Фара левая», «Фонарь левый».
+-- NULL — род угадывается по названию (старые типы); владелец может поправить в справочнике.
+ALTER TABLE ref_part_types ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE ref_part_types DROP CONSTRAINT IF EXISTS ref_part_types_gender_check;
+ALTER TABLE ref_part_types ADD CONSTRAINT ref_part_types_gender_check CHECK (gender IS NULL OR gender IN ('m','f','n','pl'));
+
+-- П15 · цена детали в любой валюте: price_mdl остаётся ценой в руб. ПМР (по ней продаёт сайт),
+-- рядом — как её ввели: исходная сумма, валюта и курс. История цены — отдельной таблицей.
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_amount numeric(14,2);
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_currency text;
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_rate numeric(12,4);
+CREATE TABLE IF NOT EXISTS part_price_history (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id text NOT NULL,
+  price_rub integer,
+  amount numeric(14,2),
+  currency text NOT NULL DEFAULT 'RUB' CHECK (currency IN ('RUB','USD','EUR','MDL')),
+  rate numeric(12,4),
+  actor_name text NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS part_price_history_product ON part_price_history (product_id, at DESC);
+-- Офлайн-продажа тоже может быть в валюте: сумма в руб. ПМР в amount_rub, исходная — рядом.
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS amount numeric(14,2);
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS currency text;
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS rate numeric(12,4);

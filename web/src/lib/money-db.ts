@@ -74,13 +74,15 @@ export async function moneyFromInput(input: { amount?: unknown; currency?: unkno
 
 /* ---------- Поступления ---------- */
 
-type Entry = { kind: string; amountRub: number; actor: Staff | { name: string }; orderId?: number | null; productId?: string | null; stockMoveId?: number | null; returnId?: number | null; reversesId?: number | null; note?: string };
+type Entry = { kind: string; amountRub: number; actor: Staff | { name: string }; orderId?: number | null; productId?: string | null; stockMoveId?: number | null; returnId?: number | null; reversesId?: number | null; note?: string;
+  /** П15: исходная сумма в валюте, если продали не в рублях ПМР. */
+  original?: { amount: number; currency: string; rate: number } | null };
 
 export async function writeEntry(entry: Entry) {
   const row = await one<{ id: string }>(
-    `INSERT INTO money_entries (kind, amount_rub, order_id, product_id, stock_move_id, return_id, reverses_id, actor_name, note)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING id`,
-    [entry.kind, entry.amountRub, entry.orderId ?? null, entry.productId ?? null, entry.stockMoveId ?? null, entry.returnId ?? null, entry.reversesId ?? null, entry.actor.name, (entry.note ?? "").slice(0, 300)],
+    `INSERT INTO money_entries (kind, amount_rub, order_id, product_id, stock_move_id, return_id, reverses_id, actor_name, note, amount, currency, rate)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING RETURNING id`,
+    [entry.kind, entry.amountRub, entry.orderId ?? null, entry.productId ?? null, entry.stockMoveId ?? null, entry.returnId ?? null, entry.reversesId ?? null, entry.actor.name, (entry.note ?? "").slice(0, 300), entry.original?.amount ?? null, entry.original?.currency ?? null, entry.original?.rate ?? null],
   );
   return row ? Number(row.id) : null;
 }

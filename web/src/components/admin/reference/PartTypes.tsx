@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Pencil, Plus, Trash, X } from "lucide-react";
 import type { CategoryNode, PartType } from "@/lib/reference-db";
+import { genders, partName, typeGender, type Gender } from "@/lib/part-naming";
 import { referenceAction } from "./reference-client";
 
 type Draft = Omit<PartType, "id"> & { id: string | null };
 
+// П15: образец названия — с родом типа: «Зеркало левое переднее», а не «Зеркало левая передняя».
 function sample(draft: Draft) {
-  return [draft.nameRu || "Название", draft.hasSide ? "левая" : "", draft.hasPosition ? "передняя" : ""].filter(Boolean).join(" ");
+  return partName({ ...draft, nameRu: draft.nameRu || "Название" }, "left", "front");
 }
 
 export function PartTypes({ types, categories }: { types: PartType[]; categories: CategoryNode[] }) {
@@ -52,8 +54,7 @@ export function PartTypes({ types, categories }: { types: PartType[]; categories
           {type.consumable && <span className="admin-chip" data-status="received">расходник: новый без возврата</span>}
         </div>
         <div className="admin-tree-actions">
-          <button aria-label="Изменить" className="admin-icon-button" onClick={() => { setDraft({ ...type }); setError(""); }} type="button"><Pencil size={16} /></button>
-          <button aria-label="Удалить" className="admin-icon-button" disabled={busy} onClick={async () => { if (window.confirm(`Удалить тип «${type.nameRu}»?`)) void (await run({ action: "delete-part-type", id: type.id }, "Тип удалён")); }} type="button"><Trash size={16} /></button>
+          <button className="admin-ghost-button" data-type-edit={type.id} onClick={() => { setDraft({ ...type }); setError(""); }} type="button"><Pencil size={14} />Изменить</button>
         </div>
       </div>)}
       {!types.length && <p className="admin-muted">Типов пока нет. Начните с тех, что встречаются чаще всего: «Фара», «Дверь», «Двигатель», «КПП».</p>}
@@ -73,6 +74,7 @@ export function PartTypes({ types, categories }: { types: PartType[]; categories
           </label>
           <label className="admin-field admin-field-check"><input checked={draft.hasSide} onChange={(event) => setDraft({ ...draft, hasSide: event.target.checked })} type="checkbox" /><span>Есть сторона: левая / правая</span></label>
           <label className="admin-field admin-field-check"><input checked={draft.hasPosition} onChange={(event) => setDraft({ ...draft, hasPosition: event.target.checked })} type="checkbox" /><span>Есть положение: перед / зад</span></label>
+          <label className="admin-field">Род для названия<select data-type-gender onChange={(event) => setDraft({ ...draft, gender: (event.target.value || null) as Gender | null })} value={draft.gender ?? ""}><option value="">Определить по названию ({genders.find((item) => item.id === typeGender({ ...draft, gender: null }))?.label})</option>{genders.map((item) => <option key={item.id} value={item.id}>{item.label}: {item.sample}</option>)}</select></label>
           <label className="admin-field admin-field-check"><input checked={draft.assembly} onChange={(event) => setDraft({ ...draft, assembly: event.target.checked })} type="checkbox" /><span>Бывает в сборе</span></label>
           {draft.assembly && <label className="admin-field admin-field-wide">Что входит в сборку<textarea onChange={(event) => setDraft({ ...draft, assemblyIncludes: event.target.value })} placeholder="Например: двигатель с навесным, стартер, генератор" rows={2} value={draft.assemblyIncludes} /></label>}
           <label className="admin-field admin-field-check"><input checked={draft.returnRestricted} onChange={(event) => setDraft({ ...draft, returnRestricted: event.target.checked })} type="checkbox" /><span>Возврату не подлежит — для двигателей, КПП и других агрегатов</span></label>
@@ -84,6 +86,7 @@ export function PartTypes({ types, categories }: { types: PartType[]; categories
           <button className="admin-button" disabled={busy} onClick={async () => { if (await run({ action: "save-part-type", ...draft }, "Тип сохранён")) setDraft(null); }} type="button">{busy ? "Сохраняем…" : "Сохранить"}</button>
           <button className="admin-ghost-button" onClick={() => setDraft(null)} type="button">Отмена</button>
         </div>
+        {draft.id && <div className="admin-danger-zone"><button className="admin-ghost-button admin-danger" disabled={busy} onClick={async () => { if (window.confirm(`Удалить тип «${draft.nameRu}»?`) && await run({ action: "delete-part-type", id: draft.id }, "Тип удалён")) setDraft(null); }} type="button"><Trash size={14} />Удалить тип…</button></div>}
       </section>
     </div>}
   </section>;

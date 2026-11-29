@@ -43,6 +43,13 @@ export function OrderBoard({ rows, statusLabels, deliveryMethods, paymentMethods
   }, [query]);
   const [active, setActive] = useState<number | null>(() => Number(params.get('order')) || null);
   const [adding, setAdding] = useState(openNew);
+  // П15: «+ Заказ» на уже открытой странице приходит событием от AdminShell, а не сменой адреса.
+  useEffect(() => {
+    const open = (event: Event) => { if ((event as CustomEvent).detail === "orders") setAdding(true); };
+    window.addEventListener("naa:quick-add", open);
+    return () => window.removeEventListener("naa:quick-add", open);
+  }, []);
+  const closeAdding = () => { setAdding(false); if (openNew) router.replace("/admin/orders", { scroll: false }); };
 
   const text = query.trim();
   const source = text.length >= 2 && found?.query === text ? found.rows : rows;
@@ -94,7 +101,7 @@ export function OrderBoard({ rows, statusLabels, deliveryMethods, paymentMethods
       viberBase={viberBase}
     />}
 
-    {adding && <CallOrderForm deliveryMethods={deliveryMethods} onClose={() => setAdding(false)} onCreated={(id) => { setAdding(false); router.refresh(); setActive(id); }} paymentMethods={paymentMethods} />}
+    {adding && <CallOrderForm deliveryMethods={deliveryMethods} onClose={closeAdding} onCreated={(id) => { closeAdding(); router.refresh(); setActive(id); }} paymentMethods={paymentMethods} />}
   </>;
 }
 

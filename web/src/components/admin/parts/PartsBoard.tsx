@@ -14,6 +14,7 @@ const ImagePicker = dynamic(() => import("@/components/admin/ImagePicker").then(
 const AddPartWizard = dynamic(() => import("./AddPartWizard").then((module) => module.AddPartWizard), { ssr: false });
 import type { PartType, VehicleMake } from "@/lib/reference-db";
 import type { AttrTemplate, Attrs } from "@/lib/attributes";
+import { MoneyInput, moneyLine, moneyRub, rubMoney, type MoneyValue, type RatesView } from "@/components/admin/MoneyInput";
 import { AttributeFields, crossToText, draftFrom, fieldsFor, type AttrDraft, type CategoryRef } from "./AttributeFields";
 
 type Photo = { src: string; closeup: boolean; preview?: string };
@@ -24,6 +25,7 @@ type Part = {
   soldAt: string | null; createdAt: string;
   oem: string; brandId: string | null; partTypeId: string | null; attrs: Attrs; crossNumbers: { number: string; source: string }[]; conditionNote: string;
 };
+type PartMoney = { price: { amount: number; currency: string; rate: number | null } | null; history: { priceRub: number | null; amount: number | null; currency: string; rate: number | null; actor: string; at: string }[]; cost?: number | null };
 type Fitment = { id: number; make: string; model: string; generation: string; yearFrom: number | null; yearTo: number | null; engine: string; verified: boolean; verifiedBy: string; note: string };
 type Move = { id: number; delta: number; reason: string; orderId: number | null; actor: string; at: string; canUndo: boolean };
 type Category = { id: string; nameRu: string; depth: number };
@@ -47,6 +49,8 @@ const filters = [
   { id: "no_ro", label: "Нет RO" },
   { id: "no_stock", label: "Остаток 0" },
   { id: "stale", label: "Давно не продавалась" },
+  // П15: сохранены коротким путём — без OEM или характеристик. Дозаполнить с компьютера.
+  { id: "to_fill", label: "Дозаполнить" },
 ] as const;
 
 type PartsPage = { rows: PartListRow[]; total: number; page: number; pages: number; pageSize: number };
@@ -70,9 +74,9 @@ function writeUndos(list: Undo[]) {
  * «Назад» возвращает к тому же списку. В строке — только нужное и миниатюра 48 px; полная деталь
  * загружается, когда её открыли.
  */
-export function PartsBoard({ page, counts, filter, query: initialQuery, types, categories, donors, makes, locations, typeUsage, openWizard = false, templates = [], brands = [], categoryRefs = [] }: {
+export function PartsBoard({ page, counts, filter, query: initialQuery, types, categories, donors, makes, locations, typeUsage, openWizard = false, templates = [], brands = [], categoryRefs = [], rates, owner = false }: {
   page: PartsPage; counts: Record<string, number>; filter: string; query: string; types: PartType[]; categories: Category[]; donors: Donor[]; makes: VehicleMake[];
-  locations: string[]; typeUsage: Record<string, number>; openWizard?: boolean;
+  locations: string[]; typeUsage: Record<string, number>; openWizard?: boolean; rates: RatesView; owner?: boolean;
   templates?: AttrTemplate[]; brands?: { id: string; name: string }[]; categoryRefs?: CategoryRef[];
 }) {
   const router = useRouter();
@@ -96,13 +100,33 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
   async function open(id: string, withMoves: boolean) {
     setError("");
     try {
-      const [detail, history] = await Promise.all([staffCall<{ part: Part | null }>("parts", { action: "part-detail", id }), withMoves ? staffCall<{ moves: Move[] }>("parts", { action: "stock-moves", id }) : Promise.resolve(null)]);
+      const [detail, history] = await Promise.all([staffCall<{ part: Part | null; money: PartMoney }>("parts", { action: "part-detail", id }), withMoves ? staffCall<{ moves: Move[] }>("parts", { action: "stock-moves", id }) : Promise.resolve(null)]);
       if (!detail.part) { setError("Деталь не найдена."); return; }
       setMoves(history?.moves ?? null);
+      setEditMoney(detail.money);
       setEdit(detail.part);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось открыть деталь"); }
   }
   const [wizard, setWizard] = useState(openWizard);
+  /*
+   * П15: «+ Деталь» в нижнем меню ведёт на ?add=1. Если страница «Детали» уже открыта, React не
+   * пересоздаёт список, и начальное состояние мастер не открывало. Теперь на этой же странице кнопка
+   * шлёт событие naa:quick-add (AdminShell), а при закрытии мастера add=1 убирается из адреса.
+   */
+  useEffect(() => {
+    const open = (event: Event) => { if ((event as CustomEvent).detail === "inventory") setWizard(true); };
+    window.addEventListener("naa:quick-add", open);
+    return () => window.removeEventListener("naa:quick-add", open);
+  }, []);
+  function closeWizard() {
+    setWizard(false);
+    if (searchParams.get("add") || searchParams.get("new")) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("add"); params.delete("new");
+      router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
+    }
+  }
+  const [editMoney, setEditMoney] = useState<PartMoney | null>(null);
   const [edit, setEdit] = useState<Part | null>(null);
   const [moves, setMoves] = useState<Move[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -118,7 +142,7 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
    * в строке, и строка не уезжает из-под курсора (в фильтрах «Остаток 0» и «Давно не продавалась»
    * перезапрос выкинул бы или добавил её). Плашка «Отменить» живёт ровно до undoUntil с сервера — 5 минут.
    */
-  const [selling, setSelling] = useState<{ id: string; price: string } | null>(null);
+  const [selling, setSelling] = useState<{ id: string; money: MoneyValue } | null>(null);
   const [stockNow, setStockNow] = useState<Record<string, number>>({});
   const [seenRows, setSeenRows] = useState(page.rows);
   if (seenRows !== page.rows) { setSeenRows(page.rows); setStockNow({}); }
@@ -137,10 +161,10 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
   // Пишем только после того, как сохранённое прочитано: иначе первая отрисовка затёрла бы его пустым списком.
   useEffect(() => { if (restored) writeUndos(JSON.parse(undoSnapshot) as Undo[]); }, [undoSnapshot, restored]);
 
-  async function sell(part: PartListRow, price: string) {
+  async function sell(part: PartListRow, value: MoneyValue) {
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await staffCall<{ moveId: number; undoUntil: string; amount: number; stock: number }>("parts", { action: "sell-offline", id: part.id, price });
+      const result = await staffCall<{ moveId: number; undoUntil: string; amount: number; stock: number }>("parts", { action: "sell-offline", id: part.id, money: value });
       setStockNow((current) => ({ ...current, [part.id]: result.stock }));
       setUndos((current) => [{ moveId: result.moveId, partId: part.id, name: part.nameRu, amount: result.amount, until: result.undoUntil }, ...current].slice(0, 5));
       setClock(nowMs());
@@ -171,7 +195,7 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
   return <>
     <div className="admin-row">
       <div className="admin-tabs">{filters.map((item) => <button className={filter === item.id ? "is-active" : ""} key={item.id} onClick={() => go({ filter: item.id })} type="button">{item.label} <small>{count(item.id)}</small></button>)}</div>
-      <button className="admin-button" onClick={() => setWizard(true)} type="button">+ Деталь по шагам</button>
+      <button className="admin-button" data-open-wizard onClick={() => setWizard(true)} type="button">+ Деталь</button>
     </div>
     <div className="admin-table-tools"><input aria-label="Поиск по деталям" onChange={(event) => search(event.target.value)} placeholder="Артикул, название, машина или место" value={query} /><small className="admin-muted" data-parts-total>Найдено: {page.total}</small></div>
     {notice && <p className="admin-success" role="status">{notice}</p>}
@@ -201,14 +225,14 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
           {part.hidden ? <span className="admin-chip" data-status="closed">скрыта</span> : part.stock === 0 ? <span className="admin-chip" data-status="received">нет в наличии</span> : <span className="admin-chip" data-status="issued">на сайте</span>}
         </span>
         <span className="admin-part-actions">
-          <button aria-label="Продано офлайн, минус один" className="admin-icon-button" data-sell={part.id} disabled={busy || (stockNow[part.id] ?? part.stock) < 1} onClick={() => setSelling({ id: part.id, price: part.priceMdl === null ? "" : String(part.priceMdl) })} title="−1 продано офлайн" type="button"><Minus size={16} /></button>
+          <button aria-label="Продано офлайн, минус один" className="admin-icon-button" data-sell={part.id} disabled={busy || (stockNow[part.id] ?? part.stock) < 1} onClick={() => setSelling({ id: part.id, money: rubMoney(part.priceMdl) })} title="−1 продано офлайн" type="button"><Minus size={16} /></button>
           <button aria-label="История остатка" className="admin-icon-button" disabled={busy} onClick={() => void open(part.id, true)} type="button"><History size={16} /></button>
           <button aria-label={part.hidden ? "Показать на сайте" : "Скрыть с сайта"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "part-hidden", id: part.id, hidden: !part.hidden }, part.hidden ? "Деталь снова на сайте" : "Деталь скрыта"))} type="button">{part.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
           <button aria-label="Изменить" className="admin-icon-button" onClick={() => void open(part.id, false)} type="button"><Pencil size={16} /></button>
         </span>
-        {selling?.id === part.id && <form className="admin-sell-form" data-sell-form={part.id} onSubmit={(event) => { event.preventDefault(); void sell(part, selling.price); }}>
-          <label className="admin-field">Продано за, руб. ПМР<input autoFocus inputMode="numeric" min="0" name="price" onChange={(event) => setSelling({ id: part.id, price: event.target.value })} required type="number" value={selling.price} /></label>
-          <button className="admin-button" data-sell-confirm disabled={busy || selling.price === ""} type="submit">Продать −1</button>
+        {selling?.id === part.id && <form className="admin-sell-form" data-sell-form={part.id} onSubmit={(event) => { event.preventDefault(); void sell(part, selling.money); }}>
+          <MoneyInput autoFocus label="Продано за" name="price" onChange={(next) => setSelling({ id: part.id, money: next })} rates={rates} value={selling.money} />
+          <button className="admin-button" data-sell-confirm disabled={busy || moneyRub(selling.money) === null} type="submit">Продать −1</button>
           <button className="admin-ghost-button" onClick={() => setSelling(null)} type="button">Отмена</button>
           <small className="admin-muted">{part.priceMdl === null ? "У детали нет цены на сайте — впишите, за сколько продали." : "Подставлена цена сайта. Продали дешевле — исправьте."}</small>
         </form>}
@@ -221,13 +245,13 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
       <button className="admin-button" disabled={page.page >= page.pages} onClick={() => go({ page: page.page + 1 })} type="button">Дальше →</button>
     </nav>}
 
-    {wizard && <AddPartWizard brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} donors={donors} locations={locations} makes={makes} onClose={() => setWizard(false)} typeUsage={typeUsage} types={types} />}
-    {edit && <PartEditor brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} error={error} moves={moves} onClose={() => { setEdit(null); setMoves(null); }} part={edit} run={run} />}
+    {wizard && <AddPartWizard brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} donors={donors} locations={locations} makes={makes} onClose={closeWizard} rates={rates} typeUsage={typeUsage} types={types} />}
+    {edit && <PartEditor brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} error={error} key={edit.id} moneyInfo={editMoney} moves={moves} onClose={() => { setEdit(null); setMoves(null); }} owner={owner} part={edit} rates={rates} run={run} />}
   </>;
 }
 
-function PartEditor({ part, categories, moves, error, run, onClose, templates, brands, categoryRefs }: {
-  part: Part; categories: Category[]; moves: Move[] | null; error: string;
+function PartEditor({ part, categories, moves, error, run, onClose, templates, brands, categoryRefs, rates, owner, moneyInfo }: {
+  part: Part; categories: Category[]; moves: Move[] | null; error: string; rates: RatesView; owner: boolean; moneyInfo: PartMoney | null;
   run: (body: Record<string, unknown>, success: string) => Promise<boolean>; onClose: () => void;
   templates: AttrTemplate[]; brands: { id: string; name: string }[]; categoryRefs: CategoryRef[];
 }) {
@@ -252,8 +276,10 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
   }, [part.id]);
   const [nameRu, setNameRu] = useState(part.nameRu);
   const [nameRo, setNameRo] = useState(part.nameRo);
-  const [condition, setCondition] = useState(part.condition || "good");
-  const [price, setPrice] = useState(part.priceMdl === null ? "" : String(part.priceMdl));
+  const [condition, setCondition] = useState(part.condition);
+  // П15: цена — тем же полем суммы с валютой. Если цену вводили в долларах, форма открывается с ними.
+  const [price, setPrice] = useState<MoneyValue>(moneyInfo?.price && moneyInfo.price.currency !== "RUB" ? { amount: String(moneyInfo.price.amount), currency: moneyInfo.price.currency, rate: String(moneyInfo.price.rate ?? "") } : rubMoney(part.priceMdl));
+  const [cost, setCost] = useState(moneyInfo?.cost === null || moneyInfo?.cost === undefined ? "" : String(moneyInfo.cost));
   const [onRequest, setOnRequest] = useState(part.priceMode !== "fixed");
   const [stock, setStock] = useState(String(part.stock));
   const [location, setLocation] = useState(part.location);
@@ -276,9 +302,10 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
       <div className="admin-form-grid">
         <label className="admin-field admin-field-wide">Название, русский<input onChange={(event) => setNameRu(event.target.value)} value={nameRu} /></label>
         <label className="admin-field admin-field-wide">Название, румынский<input onChange={(event) => setNameRo(event.target.value)} value={nameRo} /></label>
-        <label className="admin-field">Состояние<select onChange={(event) => setCondition(event.target.value)} value={condition}>{conditions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-        <label className="admin-field">Цена, руб.<input disabled={onRequest} min="0" onChange={(event) => setPrice(event.target.value)} type="number" value={price} /></label>
+        <label className="admin-field">Состояние<select onChange={(event) => setCondition(event.target.value)} value={condition}><option value="">Не указано</option>{conditions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <MoneyInput disabled={onRequest} label="Цена" name="edit-price" onChange={setPrice} rates={rates} required={!onRequest} value={price} />
         <label className="admin-field admin-field-check"><input checked={onRequest} onChange={(event) => setOnRequest(event.target.checked)} type="checkbox" />Цена по запросу</label>
+        {owner && <label className="admin-field">Себестоимость, руб. ПМР<input data-edit-cost inputMode="numeric" onChange={(event) => setCost(event.target.value)} placeholder="не указана" value={cost} /><span className="admin-note">видит только владелец</span></label>}
         <label className="admin-field">Остаток<input min="0" onChange={(event) => setStock(event.target.value)} type="number" value={stock} /></label>
         <label className="admin-field">Место на складе<input onChange={(event) => setLocation(event.target.value)} value={location} /></label>
         <label className="admin-field admin-field-wide">Применимость<input onChange={(event) => setApplicability(event.target.value)} value={applicability} /></label>
@@ -292,8 +319,15 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
       {fields.length > 0 && <div className="admin-card admin-sub-card"><h3>Характеристики</h3><p className="admin-muted">Все поля необязательные.</p><AttributeFields onChange={setAttrs} templates={fields} value={attrs} /></div>}
       {error && <p className="admin-error" role="alert">{error}</p>}
       <div className="admin-image-actions">
-        <button className="admin-button" onClick={async () => void (await run({ action: "update-part", id: part.id, nameRu, nameRo, condition, price, priceOnRequest: onRequest, stock, location, includes, applicability, oem, brandId: brandId || null, conditionNote, crossNumbers: crossText, attrs: Object.fromEntries(fields.map((field) => [field.key, attrs[field.key] ?? ""])) }, "Деталь сохранена"))} type="button">Сохранить</button>
+        <button className="admin-button" data-edit-save onClick={async () => void (await run({ action: "update-part", id: part.id, nameRu, nameRo, condition, money: onRequest ? undefined : price, priceOnRequest: onRequest, stock, location, includes, applicability, oem, brandId: brandId || null, conditionNote, crossNumbers: crossText, attrs: Object.fromEntries(fields.map((field) => [field.key, attrs[field.key] ?? ""])), ...(owner ? { cost } : {}) }, "Деталь сохранена"))} type="button">Сохранить</button>
       </div>
+      {moneyInfo && moneyInfo.history.length > 0 && <details className="admin-card admin-sub-card" data-price-history>
+        <summary>История цены · {moneyInfo.history.length}</summary>
+        <div className="admin-list">{moneyInfo.history.map((row, index) => <div className="admin-row" data-price-row key={`${row.at}-${index}`}>
+          <span>{row.priceRub === null ? "цена по запросу" : row.currency !== "RUB" && row.amount !== null ? moneyLine({ amount: row.amount, currency: row.currency, rate: row.rate }, row.priceRub) : `${row.priceRub.toLocaleString("ru-RU")} руб. ПМР`}</span>
+          <span className="admin-muted">{row.actor} · {when(row.at)}</span>
+        </div>)}</div>
+      </details>}
 
       <div className="admin-card admin-sub-card">
         <h3>Подходит к другим машинам</h3>

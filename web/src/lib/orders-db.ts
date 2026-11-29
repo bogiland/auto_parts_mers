@@ -8,7 +8,7 @@ import { conditionLabel } from "@/lib/parts-db";
 import { savePrivateImage } from "@/lib/reference-db";
 import { parsePhotos, type Photo } from "@/lib/photos";
 import { clientDiscount, discountedPrice } from "@/lib/client-pricing";
-import { recordOrderIssued, recordOrderReturned, recordReturnDecision, writeEntry } from "@/lib/money-db";
+import { moneyFromInput, recordOrderIssued, recordOrderReturned, recordReturnDecision, writeEntry } from "@/lib/money-db";
 
 type Row = Record<string, string | number | null>;
 
@@ -115,6 +115,8 @@ export type OrderDetail = OrderListRow & {
   stockWritten: boolean; cancelReason: string; next: OrderStatus[];
   /** П13: способ доставки после разговора (маршрутка, наша машина, почта, другое), дата и время. */
   deliveryWay: string; deliveryAt: string; messageSentAt: string | null; messageSentStatus: string;
+  /** П14: из какого обращения (и какой заявки сайта) создан заказ. */
+  origin: { caseId: number; inquiryId: number | null; need: string; source: string } | null;
 };
 
 export const deliveryWays = [
@@ -141,7 +143,10 @@ export async function orderDetail(id: number): Promise<OrderDetail | null> {
   const history = (await legacyQuery.all<Row>("SELECT from_status,to_status,actor_name,comment,at FROM order_status_history WHERE order_id=? ORDER BY id", [id]))
     .map((entry) => ({ from: String(entry.from_status), to: String(entry.to_status), actor: String(entry.actor_name), comment: String(entry.comment), at: String(entry.at) }));
   const status = String(row.status);
+  const origin = await one<{ id: number; inquiry_id: number | null; need: string; source: string }>(
+    "SELECT id, inquiry_id, need, source FROM crm_cases WHERE id = COALESCE($2::integer, (SELECT id FROM crm_cases WHERE order_id = $1 LIMIT 1))", [id, row.crm_case_id ?? null]);
   return {
+    origin: origin ? { caseId: origin.id, inquiryId: origin.inquiry_id, need: origin.need, source: origin.source } : null,
     id: Number(row.id), number: Number(row.id) + 1000, token: String(row.token), status, createdAt: String(row.created_at),
     name: String(row.name), phoneMasked: maskPhone(String(row.phone)), phone: String(row.phone),
     totalMdl: Number(row.total_mdl), totalRub: row.total_rub === null ? null : Number(row.total_rub),
@@ -230,12 +235,15 @@ return (await transaction(async () => {
   const row = (await legacyQuery.get<Row>("SELECT name,stock,price_mdl,price_mode FROM catalog_products WHERE id=? FOR UPDATE", [productId]));
   if (!row) throw new Error("Деталь не найдена.");
   if (Number(row.stock) < 1) throw new Error("Остаток уже ноль — списывать нечего.");
-  const typed = price === undefined || price === null || price === "" ? (row.price_mdl === null ? NaN : Number(row.price_mdl)) : Number(String(price).replace(",", ".").replace(/\s/g, ""));
+  // П15: цена продажи может прийти суммой в валюте { amount, currency, rate } — в журнал денег идут
+  // рубли ПМР и рядом исходная сумма с курсом. Число или пусто — как раньше, рубли ПМР.
+  const money = price && typeof price === "object" && String((price as { amount?: unknown }).amount ?? "").trim() !== "" ? await moneyFromInput(price as Record<string, unknown>) : null;
+  const typed = money ? money.amountRub : price === undefined || price === null || price === "" || typeof price === "object" ? (row.price_mdl === null ? NaN : Number(row.price_mdl)) : Number(String(price).replace(",", ".").replace(/\s/g, ""));
   if (!Number.isFinite(typed) || typed < 0 || typed > 10_000_000) throw new Error("Укажите цену продажи в рублях ПМР.");
   const amount = Math.round(typed);
   (await legacyQuery.run<Row>("UPDATE catalog_products SET stock=stock-1, sold_at=? WHERE id=?", [now(), productId]));
   const move = await writeMove(actor, productId, -1, "offline_sale", null, `${amount} руб.`, true);
-  await writeEntry({ kind: "offline_sale", amountRub: amount, actor, productId, stockMoveId: move.id, note: String(row.name) });
+  await writeEntry({ kind: "offline_sale", amountRub: amount, actor, productId, stockMoveId: move.id, note: String(row.name), original: money && money.currency !== "RUB" ? money : null });
   (await audit(actor, "Продано офлайн", `${productId}: ${row.name}, ${amount} руб., остаток ${Number(row.stock) - 1}`));
   return { moveId: move.id, undoUntil: move.undoUntil, amount, stock: Number(row.stock) - 1 };
 }));
@@ -442,11 +450,18 @@ export async function clientByPhone(phoneInput: string): Promise<ClientSummary |
   return { phone, phoneMasked: maskPhone(phone), name: String(row.name ?? ""), orders: Number(row.orders), lastAt: String(row.last_at) };
 }
 
+/**
+ * Поиск детали для заказа и обращения. П14: по словам («фара левая w212» находит «Фара левая … W212»),
+ * по названию, артикулу, OEM и машине-донору; порядок стабильный (в наличии сверху, затем по названию
+ * и id), чтобы выдача не перемешивалась между нажатиями клавиш.
+ */
 export async function searchParts(query: string) {
-  const text = `%${query.trim().toLowerCase()}%`;
-  if (query.trim().length < 2) return [];
-  return (await legacyQuery.all<Row>(`SELECT id,name,sku,price_mdl,stock,price_mode FROM catalog_products
-    WHERE lower(name) LIKE ? OR lower(COALESCE(sku,'')) LIKE ? ORDER BY name LIMIT 20`, [text, text])).map((row) => ({
+  const words = query.trim().toLowerCase().split(/\s+/).filter((word) => word.length > 0).slice(0, 6);
+  if (query.trim().length < 2 || !words.length) return [];
+  const haystack = "lower(concat_ws(' ', p.name, p.sku, p.oem_number, p.name_ro, d.make, d.model, d.generation, d.year::text))";
+  return (await many<Row>(`SELECT p.id,p.name,p.sku,p.price_mdl,p.stock,p.price_mode FROM catalog_products p LEFT JOIN donors d ON d.id = p.donor_id
+    WHERE p.hidden = 0 AND ${words.map((_, index) => `strpos(${haystack}, $${index + 1}) > 0`).join(" AND ")}
+    ORDER BY (p.stock > 0) DESC, p.name, p.id LIMIT 20`, words)).map((row) => ({
       id: String(row.id), name: String(row.name), sku: String(row.sku ?? ""),
       priceMdl: row.price_mdl === null ? null : Number(row.price_mdl), stock: Number(row.stock), priceMode: String(row.price_mode),
     }));
@@ -466,6 +481,16 @@ return (await transaction(async () => {
   if (delivery.needsAddress && !address) throw new Error("Для доставки нужен адрес.");
   const rows = Array.isArray(input.items) ? input.items : [];
   if (!rows.length || rows.length > 50) throw new Error("Добавьте в заказ хотя бы одну деталь.");
+  // П14: заказ из обращения получает источник обращения («эксперт», «сайт», «Telegram»), а не «звонок»,
+  // и ссылку на обращение. Цену и совместимость оператор подтверждает галочкой — без неё заказ не создаётся.
+  const caseId = Number(input.caseId ?? 0) || null;
+  let source = "call";
+  if (caseId) {
+    const origin = await one<{ source: string }>("SELECT source FROM crm_cases WHERE id=$1 FOR UPDATE", [caseId]);
+    if (!origin) throw new Error("Обращение не найдено.");
+    if (input.confirmed !== true) throw new Error("Подтвердите цену и совместимость с машиной клиента.");
+    source = origin.source || "call";
+  }
 
   
   
@@ -490,12 +515,12 @@ return (await transaction(async () => {
     const totalRub = lines.every((line) => line.priceRub !== null) ? lines.reduce((sum, line) => sum + (line.priceRub ?? 0) * line.quantity, 0) : null;
     const token = randomUUID();
     (await legacyQuery.run<Row>(`INSERT INTO orders(idempotency_key,token,name,phone,contact_method,delivery_method,delivery_title,address,
-        payment_method,payment_title,comment,total_mdl,total_rub,created_at,source)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'call')`, [`call-${randomUUID()}`, token, name, phone, "call", delivery.id, delivery.title, address, payment.id, payment.title, (typeof input.comment === "string" ? input.comment.trim() : "").slice(0, 500), totalMdl, totalRub, now()]));
+        payment_method,payment_title,comment,total_mdl,total_rub,created_at,source,crm_case_id)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [`call-${randomUUID()}`, token, name, phone, "call", delivery.id, delivery.title, address, payment.id, payment.title, (typeof input.comment === "string" ? input.comment.trim() : "").slice(0, 500), totalMdl, totalRub, now(), source, caseId]));
     if (isPickup(delivery.id)) (await legacyQuery.run<Row>("UPDATE orders SET delivery_cost_agreed=true WHERE token=?", [token]));
     const created = Number((await legacyQuery.get<Row>("SELECT id FROM orders WHERE token=?", [token]))?.id);
     for (const line of lines) await legacyQuery.run<Row>("INSERT INTO order_items(order_id,product_id,name,quantity,unit_price_mdl,unit_price_rub,unit_cost_mdl) VALUES(?,?,?,?,?,?,?)", [created, line.id, line.name, line.quantity, line.priceMdl, line.priceRub, line.cost]);
-    (await legacyQuery.run<Row>("INSERT INTO order_status_history(order_id,from_status,to_status,actor_name,comment,at) VALUES(?,?,?,?,?,?)", [created, "", "received", actor.name, "Заказ принят по телефону", now()]));
+    (await legacyQuery.run<Row>("INSERT INTO order_status_history(order_id,from_status,to_status,actor_name,comment,at) VALUES(?,?,?,?,?,?)", [created, "", "received", actor.name, caseId ? `Заказ из обращения № ${caseId}` : "Заказ принят по телефону", now()]));
     
     (await audit(actor, "Заказ по телефону", `№ ${created + 1000}: ${lines.length} поз., ${totalMdl} руб.`));
     // П13: клиент на линии и наличие оператор уже проверил — заказ сразу подтверждается

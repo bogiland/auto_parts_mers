@@ -2,14 +2,15 @@ import { Boxes, Car, ChartNoAxesCombined, ClipboardList, Contact, Download, File
 
 export const sections = {
   dashboard: { label: "Дашборд", group: "Обзор", icon: LayoutDashboard, subtitle: "Сводка работы магазина" },
-  requests: { label: "Обращения", group: "Продажи", icon: Contact, subtitle: "Запросы на подбор деталей" },
+  requests: { label: "Обращения", group: "Продажи", icon: Contact, subtitle: "Заявки с сайта, эксперт, звонки и Telegram, очередь смены и задачи — один экран" },
   orders: { label: "Заказы", group: "Продажи", icon: ClipboardList, subtitle: "Подтверждение и выдача заказов" },
   clients: { label: "Клиенты", group: "Продажи", icon: Users, subtitle: "Покупатели и история заказов" },
-  tasks: { label: "Задачи", group: "Продажи", icon: ClipboardList, subtitle: "Сегодня, завтра и просроченные звонки" },
+  // П14: «Задачи» и «Заявки» — вкладка и фильтр на экране «Обращения»; старые адреса ведут туда.
+  tasks: { label: "Задачи", group: "Продажи", icon: ClipboardList, subtitle: "Сегодня, завтра и просроченные звонки", hidden: true },
   profile: { label: "Мой профиль", group: "Команда", icon: Contact, subtitle: "Подключение Telegram" },
   candidates: { label: "Отклики", group: "Команда", icon: Users, subtitle: "Отклики на вакансии", owner: true },
   vacancies: { label: "Вакансии", group: "Команда", icon: FileText, subtitle: "Создание и редактирование вакансий", owner: true },
-  applications: { label: "Заявки", group: "Продажи", icon: FileText, subtitle: "Заявки на детали из каталога" },
+  applications: { label: "Заявки", group: "Продажи", icon: FileText, subtitle: "Заявки на детали из каталога", hidden: true },
   returns: { label: "Возвраты", group: "Продажи", icon: Undo2, subtitle: "Осмотр, решение и сумма возврата" },
   reviews: { label: "Отзывы", group: "Продажи", icon: FileText, subtitle: "Проверка отзывов и ответы" },
   inventory: { label: "Детали", group: "Склад", icon: Package, subtitle: "Цены и остатки" },
@@ -19,7 +20,8 @@ export const sections = {
   money: { label: "Деньги", group: "Финансы", icon: Wallet, subtitle: "Поступления, возвраты, расходы и прибыль за период", owner: true },
   expenses: { label: "Расходы", group: "Финансы", icon: Receipt, subtitle: "Покупка доноров, разборка, аренда, реклама — в руб. ПМР", owner: true },
   reports: { label: "Отчёты", group: "Финансы", icon: ChartNoAxesCombined, subtitle: "Показатели продаж", owner: true },
-  costs: { label: "Себестоимость", group: "Финансы", icon: Boxes, subtitle: "Закупочная стоимость деталей", owner: true },
+  // П15: себестоимость — полем в карточке детали и одной формой в карточке донора. Старый раздел скрыт из меню, адрес работает.
+  costs: { label: "Себестоимость", group: "Финансы", icon: Boxes, subtitle: "Закупочная стоимость деталей. Удобнее — в карточке донора: все детали машины одной формой", owner: true, hidden: true },
   // П13: экспорт теперь кнопкой в «Заказах». Раздел скрыт из меню, адрес /admin/export ведёт в «Заказы».
   export: { label: "Экспорт", group: "Финансы", icon: Download, subtitle: "Выгрузка заказов", owner: true, hidden: true },
   pages: { label: "Страницы", group: "Сайт", icon: LayoutTemplate, subtitle: "Текст, фото и порядок страниц сайта", owner: true },

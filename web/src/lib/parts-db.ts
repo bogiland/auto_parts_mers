@@ -11,6 +11,7 @@ import { encodePartImage } from "@/lib/images";
 import { AttrError, cleanAttrs, cleanCrossNumbers, nameHint, templatesFor, type Attrs, type CrossNumber } from "@/lib/attributes";
 import { categoryPath, listAttrTemplates } from "@/lib/attributes-db";
 import { isDemoTag, notDemo, showDemo } from "@/lib/demo";
+import { moneyFromInput } from "@/lib/money-db";
 
 type Row = Record<string, string | number | null>;
 export type PartDbRow = Row;
@@ -221,7 +222,7 @@ export const partColumns = `p.*, b.name AS brand_name, ${donorTitleSql} AS donor
   t.name_ru AS type_name, t.return_restricted AS type_return, t.consumable AS type_consumable`;
 const partSelect = `SELECT ${partColumns} ${partFrom}`;
 
-export type PartFilter = "all" | "no_photo" | "no_price" | "no_ro" | "no_stock" | "stale";
+export type PartFilter = "all" | "no_photo" | "no_price" | "no_ro" | "no_stock" | "stale" | "to_fill";
 
 /**
  * П11: одна формула для фильтров списка деталей и для дашборда. Раньше дашборд считал «без фото»
@@ -236,6 +237,8 @@ export const partFilterSql: Record<Exclude<PartFilter, "all">, string> = {
   no_ro: "COALESCE(p.name_ro, '') = ''",
   no_stock: "p.stock = 0",
   stale: "(NULLIF(p.sold_at, '') IS NULL OR NULLIF(p.sold_at, '')::timestamptz < now() - interval '90 days')",
+  // П15: короткий путь сохраняет деталь без OEM и характеристик — она попадает сюда, а не блокирует сохранение.
+  to_fill: "(COALESCE(p.oem_number, '') = '' OR COALESCE(p.attrs, '{}'::jsonb) = '{}'::jsonb)",
 };
 const partFilterIds = Object.keys(partFilterSql) as Exclude<PartFilter, "all">[];
 
@@ -371,7 +374,10 @@ return (await transaction(async () => {
   const condition = text(input.condition, 20, "Состояние");
   if (condition && !conditions.some((item) => item.id === condition)) throw new Error("Выберите состояние детали из списка.");
   const onRequest = input.priceOnRequest === true || input.priceOnRequest === "on";
-  const price = onRequest ? null : integer(input.price, "Цена", 0, 10_000_000);
+  // П15: цену можно ввести в долларах, евро или леях. Сайт продаёт в руб. ПМР (price_mdl),
+  // исходная сумма, валюта и курс сохраняются рядом и в истории цены.
+  const priced = onRequest ? null : await priceFromInput(input);
+  const price = priced?.amountRub ?? null;
   if (!onRequest && price === null) throw new Error("Укажите цену или поставьте галочку «цена по запросу».");
   const stock = integer(input.stock, "Остаток", 0, 10_000) ?? 1;
   const location = text(input.location, 60, "Место на складе");
@@ -406,7 +412,8 @@ return (await transaction(async () => {
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)`, [id, nameRu, nameRo, slug, sku, oem || null, price, stock, onRequest ? "on_request" : "fixed", returnRestricted, type.nameRu, categoryId, typeId, donor?.modelId ?? null, donorId, brandId, condition || null, location, side, position, includes, applicability, photos, now(), JSON.stringify(attrs), JSON.stringify(crossNumbers), conditionNote]);
   // Сегодня предложение одно — свой склад. Таблица предложений позволит позже добавить поставщиков.
   await legacyQuery.run<Row>("INSERT INTO part_offers(id,product_id,supplier,supplier_name,price_mdl,stock,lead_days,created_at) VALUES(?,?,'own','Свой склад',?,?,0,?)", [newId("offer"), id, price, stock, now()]);
-  await audit(actor, "Добавление детали", `${sku} ${id}: ${nameRu}`);
+  await recordPrice(actor, id, priced);
+  await audit(actor, "Добавление детали", `${sku} ${id}: ${nameRu}${priced && priced.currency !== "RUB" ? ` · ${priced.amount} ${priced.currency} по ${priced.rate}` : ""}`);
   return { id, sku, name: nameRu, slug, donorId };
 }));
 }
@@ -418,7 +425,8 @@ return (await transaction(async () => {
   if (!before) throw new Error("Деталь не найдена.");
   const condition = text(input.condition, 20, "Состояние") || before.condition;
   const onRequest = input.priceOnRequest === true || input.priceOnRequest === "on";
-  const price = onRequest ? null : integer(input.price, "Цена", 0, 10_000_000);
+  const priced = onRequest ? null : await priceFromInput(input);
+  const price = priced?.amountRub ?? null;
   const stock = integer(input.stock, "Остаток", 0, 10_000) ?? before.stock;
   const nameRu = text(input.nameRu, 160, "Название RU") || before.nameRu;
   const nameRo = text(input.nameRo, 160, "Название RO");
@@ -438,6 +446,12 @@ return (await transaction(async () => {
   // Адрес страницы и артикул остаются прежними даже после переименования.
   (await legacyQuery.run<Row>("UPDATE catalog_products SET name=?,name_ro=?,price_mdl=?,price_mode=?,stock=?,condition=?,location=?,includes=?,applicability=?,brand_id=?,oem_number=?,condition_note=?,attrs=?,cross_numbers=? WHERE id=?", [nameRu, nameRo, price, onRequest ? "on_request" : "fixed", stock, condition, location, includes, applicability, brandId, oem || null, conditionNote, JSON.stringify(attrs), JSON.stringify(crossNumbers), id]));
   (await legacyQuery.run<Row>("UPDATE part_offers SET price_mdl=?,stock=? WHERE product_id=? AND supplier='own'", [price, stock, id]));
+  if (price !== before.priceMdl || (priced && priced.currency !== "RUB")) await recordPrice(actor, id, priced);
+  // П15: себестоимость — полем в карточке детали, только владелец.
+  if (input.cost !== undefined && actor.role === "owner") {
+    const cost = input.cost === "" || input.cost === null ? null : integer(input.cost, "Себестоимость", 0, 10_000_000);
+    await one("UPDATE catalog_products SET cost_mdl=$2 WHERE id=$1 RETURNING id", [id, cost]);
+  }
   (await audit(actor, "Правка детали", `${before.sku || id}: ${nameRu}`));
 
 }));
@@ -452,6 +466,88 @@ return (await transaction(async () => {
 }));
 }
 
+/**
+ * П15: цена из формы. Новый вид — { money: { amount, currency, rate } }; старые формы присылают price
+ * в рублях ПМР, они работают как раньше.
+ */
+async function priceFromInput(input: Record<string, unknown>) {
+  const raw = input.money as { amount?: unknown; currency?: unknown; rate?: unknown } | undefined;
+  if (raw && typeof raw === "object" && String(raw.amount ?? "").trim() !== "") {
+    const money = await moneyFromInput(raw);
+    if (money.amountRub > 10_000_000) throw new Error("Цена слишком большая.");
+    return money;
+  }
+  const plain = integer(input.price, "Цена", 0, 10_000_000);
+  return plain === null ? null : { amount: plain, currency: "RUB" as const, rate: 1, amountRub: plain };
+}
+
+/** Текущая цена детали, как её ввели, и строка истории цены. */
+async function recordPrice(actor: Staff, id: string, priced: Awaited<ReturnType<typeof priceFromInput>>) {
+  await one("UPDATE catalog_products SET price_amount=$2, price_currency=$3, price_rate=$4 WHERE id=$1 RETURNING id",
+    [id, priced?.amount ?? null, priced?.currency ?? null, priced && priced.currency !== "RUB" ? priced.rate : null]);
+  await one("INSERT INTO part_price_history(product_id, price_rub, amount, currency, rate, actor_name) VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
+    [id, priced?.amountRub ?? null, priced?.amount ?? null, priced?.currency ?? "RUB", priced && priced.currency !== "RUB" ? priced.rate : null, actor.name]);
+}
+
+/** П15: деньги детали для карточки в админке: как введена цена, история и (владельцу) себестоимость. */
+export async function partMoney(id: string, owner: boolean) {
+  const row = await one<{ price_amount: string | null; price_currency: string | null; price_rate: string | null; cost_mdl: number | null }>("SELECT price_amount, price_currency, price_rate, cost_mdl FROM catalog_products WHERE id=$1", [id]);
+  return {
+    price: row?.price_amount === null || row?.price_amount === undefined ? null : { amount: Number(row.price_amount), currency: row.price_currency ?? "RUB", rate: row.price_rate === null ? null : Number(row.price_rate) },
+    history: await priceHistory(id),
+    ...(owner ? { cost: row?.cost_mdl ?? null } : {}),
+  };
+}
+
+export type PriceHistoryRow = { priceRub: number | null; amount: number | null; currency: string; rate: number | null; actor: string; at: string };
+export async function priceHistory(id: string): Promise<PriceHistoryRow[]> {
+  return (await many<{ price_rub: number | null; amount: string | null; currency: string; rate: string | null; actor_name: string; at: string }>(
+    "SELECT price_rub, amount, currency, rate, actor_name, at FROM part_price_history WHERE product_id=$1 ORDER BY at DESC, id DESC LIMIT 50", [id]))
+    .map((row) => ({ priceRub: row.price_rub, amount: row.amount === null ? null : Number(row.amount), currency: row.currency, rate: row.rate === null ? null : Number(row.rate), actor: row.actor_name, at: new Date(row.at).toISOString() }));
+}
+
+/**
+ * П15: подсказка цены — за сколько продавали детали того же типа: выданные заказы и офлайн-продажи
+ * (без отменённых). Данных нет — подсказки нет.
+ */
+export async function priceHint(typeId: string) {
+  const rows = await many<{ price: number }>(`
+    SELECT i.unit_price_mdl AS price FROM order_items i JOIN orders o ON o.id = i.order_id JOIN catalog_products p ON p.id = i.product_id
+      WHERE p.part_type_id = $1 AND o.status = 'issued'
+    UNION ALL
+    SELECT m.amount_rub AS price FROM money_entries m JOIN catalog_products p ON p.id = m.product_id
+      WHERE p.part_type_id = $1 AND m.kind = 'offline_sale' AND NOT EXISTS (SELECT 1 FROM money_entries u WHERE u.reverses_id = m.id)
+    ORDER BY 1 LIMIT 500`, [typeId]);
+  const prices = rows.map((row) => Number(row.price)).filter((value) => Number.isFinite(value) && value > 0).sort((a, b) => a - b);
+  if (!prices.length) return null;
+  return { count: prices.length, min: prices[0]!, max: prices[prices.length - 1]!, median: prices[Math.floor(prices.length / 2)]! };
+}
+
+/** П15: детали донора с ценой и себестоимостью — для формы «Себестоимость» в карточке донора (владелец). */
+export async function donorCostRows(donorId: string) {
+  return (await many<{ id: string; name: string; sku: string | null; price_mdl: number | null; cost_mdl: number | null; stock: number }>(
+    "SELECT id, name, sku, price_mdl, cost_mdl, stock FROM catalog_products WHERE donor_id=$1 ORDER BY created_at, id", [donorId]))
+    .map((row) => ({ id: row.id, name: row.name, sku: row.sku ?? "", priceMdl: row.price_mdl, costMdl: row.cost_mdl, stock: Number(row.stock) }));
+}
+
+/** П15: себестоимость деталей донора одной формой (владелец), вместо правок по одной. */
+export async function saveDonorCosts(actor: Staff, donorId: string, raw: unknown) {
+  if (actor.role !== "owner") throw new Error("Себестоимость меняет владелец.");
+  const items = Array.isArray(raw) ? raw as { id?: unknown; cost?: unknown }[] : [];
+  if (!items.length || items.length > 500) throw new Error("Нет деталей для сохранения.");
+  return transaction(async () => {
+    let changed = 0;
+    for (const item of items) {
+      const id = String(item.id ?? "");
+      const cost = item.cost === "" || item.cost === null || item.cost === undefined ? null : integer(item.cost, "Себестоимость", 0, 10_000_000);
+      const row = await one<{ id: string }>("UPDATE catalog_products SET cost_mdl=$3 WHERE id=$1 AND donor_id=$2 AND cost_mdl IS DISTINCT FROM $3 RETURNING id", [id, donorId, cost]);
+      if (row) changed++;
+    }
+    await audit(actor, "Себестоимость деталей донора", `${donorId}: изменено ${changed}`);
+    return changed;
+  });
+}
+
 export async function setPartPrice(actor: Staff, id: string, price: number) {
 return (await transaction(async () => {
   if (!Number.isSafeInteger(price) || price < 0) throw new Error("Неверная цена.");
@@ -464,7 +560,7 @@ return (await transaction(async () => {
 }));
 }
 
-/** Сколько деталей уже заведено по каждому типу: частые типы показываются сверху. */
+/** Сколько деталей уже заведено по каждому типу (П15: порядок плиток от этого больше не зависит — только счётчик). */
 export async function partTypeUsage(): Promise<Record<string, number>> {
   const result: Record<string, number> = {};
   for (const row of (await legacyQuery.all<Row>("SELECT part_type_id AS id, COUNT(*) AS count FROM catalog_products WHERE part_type_id IS NOT NULL GROUP BY part_type_id", []))) {

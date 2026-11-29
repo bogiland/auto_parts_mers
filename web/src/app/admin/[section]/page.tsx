@@ -34,13 +34,14 @@ import { requireStaff } from "@/lib/staff-auth";
 import { adminCounts, listAudit, listCosts, listUsers } from "@/lib/staff-db";
 import { listSearchMisses } from "@/lib/search-misses";
 import { listAttrTemplates } from "@/lib/attributes-db";
+import { one } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const amount = (value: unknown) => `${Number(value ?? 0).toLocaleString("ru-RU")} руб.`;
 const referenceTabs = [{ id: "categories", label: "Категории" }, { id: "types", label: "Типы деталей" }, { id: "vehicles", label: "Марки и модели" }, { id: "brands", label: "Бренды" }] as const;
 
-export default async function Page({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{ new?: string; tab?: string; add?: string; period?: string; q?: string; filter?: string; page?: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{ new?: string; tab?: string; add?: string; period?: string; q?: string; filter?: string; page?: string; case?: string; inquiry?: string }> }) {
   const { section } = await params;
   const query = await searchParams;
   const openNew = query.new === "1";
@@ -51,6 +52,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if ("owner" in sections[id] && staff.role !== "owner") notFound();
   // П13: экспорт — кнопкой в «Заказах»; старый адрес раздела продолжает работать и ведёт туда.
   if (id === "export") redirect("/admin/orders");
+  // П14: «Заявки», «Обращения» и «Задачи» — один экран. Старые адреса работают и ведут туда.
+  if (id === "applications") redirect(`/admin/requests${query.q ? `?q=${encodeURIComponent(query.q)}` : ""}`);
+  if (id === "tasks") redirect("/admin/requests?tab=tasks");
   // П11: счётчики разделов — одним запросом COUNT, а не тремя выборками по 200 строк на каждом разделе.
   const tally = await adminCounts();
   const counts = { orders: tally.orders, requests: tally.requests, applications: tally.applications, new: tally.received + tally.newRequests };
@@ -68,7 +72,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return <AdminShell counts={counts} name={staff.name} role={staff.role} section={id}><AdminSessionGuard />
     {id === "reports" && <CrmWorkspace mode="reports" />}
     {id === "dashboard" && (staff.role === "owner" ? <OwnerDashboard period={query.period} /> : <div className="admin-grid"><div className="admin-card admin-stat"><small>Новых заказов</small><strong>{tally.received}</strong><Link href="/admin/orders">Открыть заказы →</Link></div><div className="admin-card admin-stat"><small>Обращений</small><strong>{tally.requests}</strong><Link href="/admin/requests">Открыть обращения →</Link></div></div>)}
-    {id === "tasks" && <CrmWorkspace mode="tasks" />}
     {id === "profile" && <div className="admin-card"><TelegramConnect /></div>}
     {id === "vacancies" && <VacanciesAdmin mode="jobs" />}
     {id === "news" && <NewsAdmin />}
@@ -79,10 +82,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     {id === "clients" && <CrmWorkspace mode="clients" />}
     {/* П11: позиции заказа загружаются, когда заказ выбран в форме возврата, — а не все выданные заказы целиком при открытии раздела. */}
     {id === "returns" && <ReturnsBoard candidates={(await listOrderRows()).filter((row) => ["issued", "returned"].includes(row.status)).map((row) => ({ id: row.id, number: row.number, name: row.name, status: row.status }))} rows={(await listReturns())} />}
-    {(id === "requests" || id === "applications") && <CrmWorkspace mode="requests" openNew={openNew} />}
+    {id === "requests" && <CrmWorkspace deliveryMethods={(await getSettings()).deliveryMethods.map(({ id: methodId, title, needsAddress }) => ({ id: methodId, title, needsAddress }))} initialCase={Number(query.case) || (query.inquiry ? (await one<{ id: number }>("SELECT id FROM crm_cases WHERE inquiry_id = $1", [Number(query.inquiry) || 0]))?.id ?? null : null)} initialQuery={query.q ?? ""} initialTab={query.tab === "tasks" || query.tab === "queue" ? query.tab : "cases"} mode="requests" openNew={openNew} />}
     {id === "requests" && <SearchMisses />}
     {/* Быстрой формы без фото больше нет: фото детали обязательно (П6). Деталь заводят мастером по шагам. */}
-    {id === "inventory" && <><PartsBoard brands={referenceBrands.map(({ id, name }) => ({ id, name }))} categoryRefs={referenceFlat.map((node) => ({ id: node.id, parentId: node.parentId }))} templates={(await listAttrTemplates())} categories={referenceFlat.map((node) => ({ id: node.id, nameRu: node.nameRu, depth: node.depth }))} donors={(await listDonors())} locations={(await locationSuggestions())} makes={referenceMakes} openWizard={query.add === "1" || openNew} page={(await listPartsPage({ filter: query.filter, query: query.q, page: Number(query.page) || 1 }))} counts={(await partFilterCounts())} filter={query.filter ?? "all"} query={query.q ?? ""} typeUsage={(await partTypeUsage())} types={partTypes} /></>}
+    {id === "inventory" && <><PartsBoard brands={referenceBrands.map(({ id, name }) => ({ id, name }))} categoryRefs={referenceFlat.map((node) => ({ id: node.id, parentId: node.parentId }))} templates={(await listAttrTemplates())} categories={referenceFlat.map((node) => ({ id: node.id, nameRu: node.nameRu, depth: node.depth }))} donors={(await listDonors())} locations={(await locationSuggestions())} makes={referenceMakes} openWizard={query.add === "1" || openNew} page={(await listPartsPage({ filter: query.filter, query: query.q, page: Number(query.page) || 1 }))} counts={(await partFilterCounts())} filter={query.filter ?? "all"} query={query.q ?? ""} typeUsage={(await partTypeUsage())} types={partTypes} rates={await currentRates()} owner={staff.role === "owner"} /></>}
     {id === "donors" && await (async () => {
       const donors = await listDonors();
       // П12: деньги по машине (вложено / продано / осталось) — только владельцу; оператор видит машины без сумм.

@@ -8,6 +8,7 @@ import { Check, Copy, FileDown, MessageSquare, Phone, Printer, Send, X } from "l
 import { ImagePicker } from "@/components/admin/ImagePicker";
 import { money, staffCall, waitingLabel, when } from "@/components/admin/staff-client";
 import type { Photo } from "@/lib/photos";
+import { sourceLabel } from "@/lib/crm-shared";
 
 type Item = { productId: string; name: string; sku: string; quantity: number; unitPriceMdl: number; unitPriceRub: number | null; stock: number; returnRestricted: boolean; condition: string };
 type History = { from: string; to: string; actor: string; comment: string; at: string };
@@ -20,6 +21,7 @@ export type OrderDetail = {
   issuePhotos: Photo[]; receiptToken: string | null; receiptAt: string | null; stockWritten: boolean;
   cancelReason: string; waitingMinutes: number | null; version: number; next: string[];
   deliveryWay: string; deliveryAt: string; messageSentAt: string | null; messageSentStatus: string;
+  origin: { caseId: number; inquiryId: number | null; need: string; source: string } | null;
 };
 
 type Option = { id: string; title: string; needsAddress?: boolean };
@@ -152,9 +154,11 @@ export function OrderCard({ id, statusLabels, deliveryMethods, paymentMethods, v
 
       <div className="admin-row">
         <span className="admin-chip" data-order-status={order.status} data-status={order.status}>{statusLabels[order.status] ?? order.status}</span>
-        <span className="admin-muted">{when(order.createdAt)} · {order.source === "call" ? "по телефону" : "с сайта"} · {order.deliveryTitle} · итого {money(total)}</span>
+        <span className="admin-muted">{when(order.createdAt)} · {order.source === "call" ? "по телефону" : order.source === "site" ? "с сайта" : sourceLabel(order.source)} · {order.deliveryTitle} · итого {money(total)}</span>
         {order.waitingMinutes !== null && order.waitingMinutes >= 30 && <span className="admin-chip admin-chip-alert">{waitingLabel(order.waitingMinutes)}</span>}
       </div>
+      {/* П14: из какой заявки заказ — ссылкой на обращение. */}
+      {order.origin && <p className="admin-note" data-order-origin={order.origin.caseId}>Из <Link href={`/admin/requests?case=${order.origin.caseId}`}>обращения № {order.origin.caseId}</Link>{order.origin.inquiryId ? ` · заявка с сайта № ${order.origin.inquiryId}` : ""} · {sourceLabel(order.origin.source)}: {order.origin.need}</p>}
       {notice && <p className="admin-success" role="status">{notice}</p>}
       {error && <p className="admin-error" role="alert">{error}</p>}
 

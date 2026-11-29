@@ -17,7 +17,7 @@ async function search(request: Request) {
     (await listInquiries(source))
       .filter((row) => `${row.id} ${row.part} ${row.phone}`.toLowerCase().includes(q))
       .slice(0, 3)
-      .map((row) => ({ group: source === "expert" ? "Обращения" : "Заявки", label: `Заявка № ${row.id}`, meta: `${row.part} · ${maskPhone(String(row.phone))}`, href: `/admin/${source === "catalog" ? "applications" : "requests"}?q=${row.id}` }))));
+      .map((row) => ({ group: source === "expert" ? "Обращения" : "Заявки", label: `Заявка № ${row.id}`, meta: `${row.part} · ${maskPhone(String(row.phone))}`, href: `/admin/requests?inquiry=${row.id}` }))));
 
   const results = [
     ...(await listOrders()).filter((row) => `${row.id} ${Number(row.id) + 1000} ${row.name} ${row.phone}`.toLowerCase().includes(q)).slice(0, 6).map((row) => ({ group: "Заказы", label: `Заказ № ${Number(row.id) + 1000}`, meta: `${row.name} · ${maskPhone(String(row.phone))}`, href: `/admin/orders?q=${Number(row.id) + 1000}` })),

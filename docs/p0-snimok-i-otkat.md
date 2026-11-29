@@ -368,3 +368,66 @@ SELECT (SELECT COALESCE(SUM(total_mdl + delivery_cost_mdl), 0) FROM orders WHERE
 | Расходы по этим машинам | `expenses.donor_id` → машины `p12-qa` | отменены штатно (`void-expense`), в истории видно |
 | Заказы по телефону на +37377799101…104 | телефоны проверки | отменены или возвращены откатом, деньги ушли обратными строками |
 | Офлайн-продажи проверочных деталей в `money_entries` | `product_id` деталей `p12-qa` | остаются в локальном журнале (окно отмены прошло); на прод не попадают |
+
+## П14–П15: обращение → заказ, очередь смены; добавление детали и цена в валюте
+
+Миграция — в конце `web/db/operations.sql` и перед функцией `crm_capture()` (колонки нужны функции).
+Локально применена дважды (`npm run db:migrate`), второй прогон ничего не меняет. Старые записи не теряются:
+колонки добавляются со значениями по умолчанию, ID, связи заказов, движения склада и журнал не трогаются.
+
+SQL для прода (тот же, что в файле миграции; применять через `npm run db:migrate` на снимке базы):
+
+```sql
+-- П14: детали обращения, текст и отправка предложения, ссылка «заказ → обращение»
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS product_ids text[] NOT NULL DEFAULT '{}';
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_text text NOT NULL DEFAULT '';
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_prepared_at timestamptz;
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_sent_at timestamptz;
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_channel text NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS crm_case_id integer REFERENCES crm_cases(id) ON DELETE SET NULL;
+-- crm_capture(): заказ с crm_case_id привязывается к своему обращению; деталь заявки «Узнать цену»
+-- сразу попадает в product_ids обращения (CREATE OR REPLACE FUNCTION — см. файл миграции)
+
+-- перенос старых записей: ссылка заказ → обращение и деталь заявки в обращении
+UPDATE orders o SET crm_case_id = k.id FROM crm_cases k WHERE k.order_id = o.id AND o.crm_case_id IS NULL;
+UPDATE crm_cases k SET product_ids = ARRAY[i.product_id] FROM inquiries i
+  WHERE i.id = k.inquiry_id AND NULLIF(i.product_id, '') IS NOT NULL AND k.product_ids = '{}';
+CREATE INDEX IF NOT EXISTS crm_cases_open ON crm_cases (stage, updated_at) WHERE stage NOT IN ('issued','refused');
+
+-- П15: род типа для названия; NULL — угадывается по названию
+ALTER TABLE ref_part_types ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE ref_part_types DROP CONSTRAINT IF EXISTS ref_part_types_gender_check;
+ALTER TABLE ref_part_types ADD CONSTRAINT ref_part_types_gender_check CHECK (gender IS NULL OR gender IN ('m','f','n','pl'));
+-- П15: цена детали как введена (сумма, валюта, курс) и история цены
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_amount numeric(14,2);
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_currency text;
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_rate numeric(12,4);
+CREATE TABLE IF NOT EXISTS part_price_history (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, product_id text NOT NULL,
+  price_rub integer, amount numeric(14,2), currency text NOT NULL DEFAULT 'RUB' CHECK (currency IN ('RUB','USD','EUR','MDL')),
+  rate numeric(12,4), actor_name text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS part_price_history_product ON part_price_history (product_id, at DESC);
+-- П15: исходная сумма офлайн-продажи в валюте
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS amount numeric(14,2);
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS currency text;
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS rate numeric(12,4);
+```
+
+Старые записи: у старых деталей `price_amount` пустой — карточка показывает цену в руб. ПМР, история цены начинается
+с первой правки. Старые обращения на этапе «Предложение отправлено» остаются на нём, но `offer_sent_at` у них пустой
+(когда отправляли, неизвестно) — в очередь «предложение без ответа» они не попадают.
+
+Проверка после миграции:
+
+```sql
+SELECT COUNT(*) FILTER (WHERE o.crm_case_id IS NULL) AS orders_without_link
+  FROM orders o JOIN crm_cases k ON k.order_id = o.id;   -- ожидается 0
+```
+
+### Записи проверок П14–П15 (только локально)
+
+| Что | Метка | Как убрать |
+|---|---|---|
+| Деталь «Зеркало проверочное П14», детали проверочного донора «Mercedes-Benz QA П15» | `demo_tag = 'p12-qa'`, скрыты в конце `qa/p14p15-check.mjs` | уже скрыты; `qa/p9-rollback.mjs --apply` их тоже покрывает |
+| Донор «QA П15» | `donors.demo_tag = 'p12-qa'`, `visible = 0` | скрыт |
+| Заказы из обращений по заявкам «Зеркало проверочное П14» | телефоны +3737790…, комментарий «Откат проверки П14» | выданы и сразу возвращены штатно: деньги и склад обратными строками |
+| Обращения проверки (+3737790…, «QA очередь») | телефоны проверки | «QA очередь» закрыты отказом; обращения из «нового обращения» остались «В работе» в локальной базе |

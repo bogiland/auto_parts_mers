@@ -164,6 +164,48 @@ function DonorMoney({ draft, finance, purchase, setPurchase, rates, donorExpense
         </div>)}
         {donorExpenses && !donorExpenses.length && <p className="admin-muted">Расходов по машине пока нет.</p>}
       </div>
+      <DonorCosts donorId={draft.id} />
     </>}
   </div>;
+}
+
+type CostRow = { id: string; name: string; sku: string; priceMdl: number | null; costMdl: number | null; stock: number };
+
+/**
+ * П15: себестоимость всех деталей машины — одной формой в карточке донора, а не 75 правок по одной
+ * в отдельном разделе. Пустое поле — себестоимость не указана.
+ */
+function DonorCosts({ donorId }: { donorId: string }) {
+  const [rows, setRows] = useState<CostRow[] | null>(null);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  async function load() {
+    try {
+      const data = await staffCall<{ rows: CostRow[] }>("parts", { action: "donor-cost-rows", donorId });
+      setRows(data.rows);
+      setValues(Object.fromEntries(data.rows.map((row) => [row.id, row.costMdl === null ? "" : String(row.costMdl)])));
+    } catch (reason) { setStatus(reason instanceof Error ? reason.message : "Не удалось загрузить детали"); }
+  }
+  async function save() {
+    if (!rows) return;
+    setBusy(true); setStatus("");
+    try {
+      const data = await staffCall<{ changed: number }>("parts", { action: "donor-costs", donorId, items: rows.map((row) => ({ id: row.id, cost: values[row.id] ?? "" })) });
+      setStatus(`Сохранено: изменено ${data.changed}.`);
+      await load();
+    } catch (reason) { setStatus(reason instanceof Error ? reason.message : "Не удалось сохранить"); }
+    finally { setBusy(false); }
+  }
+  return <details className="admin-card admin-sub-card" data-donor-costs onToggle={(event) => { if ((event.target as HTMLDetailsElement).open && !rows) void load(); }}>
+    <summary>Себестоимость деталей машины{rows ? ` · ${rows.length}` : ""}</summary>
+    {!rows ? <p className="admin-muted">Загружаем…</p> : !rows.length ? <p className="admin-muted">С этой машины деталей пока нет.</p> : <>
+      <div className="admin-list">{rows.map((row) => <label className="admin-row" data-cost-row={row.id} key={row.id}>
+        <span className="admin-tree-name"><strong>{row.name}</strong><small className="admin-muted">{row.sku || "без артикула"} · цена {row.priceMdl === null ? "по запросу" : money(row.priceMdl)} · остаток {row.stock}</small></span>
+        <input aria-label={`Себестоимость: ${row.name}`} className="admin-cost-input" inputMode="numeric" onChange={(event) => setValues({ ...values, [row.id]: event.target.value })} placeholder="руб. ПМР" value={values[row.id] ?? ""} />
+      </label>)}</div>
+      <div className="admin-image-actions"><button className="admin-button" data-save-costs disabled={busy} onClick={() => void save()} type="button">{busy ? "Сохраняем…" : "Сохранить себестоимость"}</button></div>
+    </>}
+    {status && <p className="admin-muted" role="status">{status}</p>}
+  </details>;
 }

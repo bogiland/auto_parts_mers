@@ -174,8 +174,8 @@ if (clicksOnly) {
   const base0 = await state();
   const boxBefore = await row.boundingBox();
   await page.locator("[data-sell=p12-qa-lamp]").click();
-  const prefilled = await page.locator("[data-sell-form=p12-qa-lamp] input[name=price]").inputValue();
-  await page.locator("[data-sell-form=p12-qa-lamp] input[name=price]").fill("4000");
+  const prefilled = await page.locator("[data-sell-form=p12-qa-lamp] input[name=price-amount]").inputValue();
+  await page.locator("[data-sell-form=p12-qa-lamp] input[name=price-amount]").fill("4000");
   await page.locator("[data-sell-confirm]").click();
   await waitStock(29);
   const bar = page.locator("[data-undo-bar]").first();

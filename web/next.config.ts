@@ -5,6 +5,9 @@ import type { NextConfig } from "next";
 const privatePaths = ["/receipt/:token*", "/account/:path*", "/order/s/:token*", "/ad-report/:token*"];
 
 const nextConfig: NextConfig = {
+  // Отдельная папка сборки для локальной проверки рядом с работающим сервером (NAA_DIST_DIR=.next-qa).
+  // На проде переменная не задана — сборка, как и раньше, в .next.
+  ...(process.env.NAA_DIST_DIR ? { distDir: process.env.NAA_DIST_DIR } : {}),
   async headers() {
     return privatePaths.map((source) => ({
       source,

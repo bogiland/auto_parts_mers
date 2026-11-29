@@ -180,9 +180,12 @@ export async function deleteCategory(actor: Staff, id: string, moveTo: string | 
 
 /* ---------- Типы деталей ---------- */
 
+import type { Gender } from "@/lib/part-naming";
 export type PartType = { id: string; nameRu: string; nameRo: string; categoryId: string | null; hasSide: boolean; hasPosition: boolean; assembly: boolean; assemblyIncludes: string; returnRestricted: boolean;
   /** Расходник: новая такая деталь возврату не подлежит (П6). */
-  consumable: boolean };
+  consumable: boolean;
+  /** П15: род для названия («Зеркало левое»). null — угадывается по названию. */
+  gender: Gender | null };
 
 export async function listPartTypes(): Promise<PartType[]> {
   const rows = await many("SELECT * FROM ref_part_types ORDER BY sort_order, name_ru");
@@ -193,6 +196,7 @@ export async function listPartTypes(): Promise<PartType[]> {
     assembly: Number(row.assembly) === 1, assemblyIncludes: String(row.assembly_includes),
     returnRestricted: Number(row.return_restricted) === 1,
     consumable: Number(row.consumable ?? 0) === 1,
+    gender: (["m", "f", "n", "pl"].includes(String(row.gender)) ? row.gender : null) as Gender | null,
   }));
 }
 
@@ -203,11 +207,12 @@ export async function savePartType(actor: Staff, input: Record<string, unknown>)
   const includes = text(input.assemblyIncludes, 300, "Что входит в сборку");
   const categoryId = typeof input.categoryId === "string" && input.categoryId ? input.categoryId : null;
   if (categoryId && !(await one("SELECT id FROM ref_categories WHERE id = $1", [categoryId]))) throw new Error("Категория по умолчанию не найдена.");
-  const fields = [nameRu, nameRo, categoryId, flag(input.hasSide), flag(input.hasPosition), flag(input.assembly), includes, flag(input.returnRestricted), flag(input.consumable)];
+  const gender = ["m", "f", "n", "pl"].includes(String(input.gender)) ? String(input.gender) : null;
+  const fields = [nameRu, nameRo, categoryId, flag(input.hasSide), flag(input.hasPosition), flag(input.assembly), includes, flag(input.returnRestricted), flag(input.consumable), gender];
   if (id) {
     if (!(await one("SELECT id FROM ref_part_types WHERE id = $1", [id]))) throw new Error("Тип детали не найден.");
     await run(
-      "UPDATE ref_part_types SET name_ru=$1, name_ro=$2, category_id=$3, has_side=$4, has_position=$5, assembly=$6, assembly_includes=$7, return_restricted=$8, consumable=$9 WHERE id=$10",
+      "UPDATE ref_part_types SET name_ru=$1, name_ro=$2, category_id=$3, has_side=$4, has_position=$5, assembly=$6, assembly_includes=$7, return_restricted=$8, consumable=$9, gender=$10 WHERE id=$11",
       [...fields, id],
     );
     await audit(actor, "Тип детали изменён", `${id}: ${nameRu}`);
@@ -217,8 +222,8 @@ export async function savePartType(actor: Staff, input: Record<string, unknown>)
   const created = newId("type");
   const next = await one<{ next: string }>("SELECT COALESCE(MAX(sort_order),0)+1 AS next FROM ref_part_types");
   await run(
-    `INSERT INTO ref_part_types (id,name_ru,name_ro,category_id,has_side,has_position,assembly,assembly_includes,return_restricted,consumable,sort_order,created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    `INSERT INTO ref_part_types (id,name_ru,name_ro,category_id,has_side,has_position,assembly,assembly_includes,return_restricted,consumable,gender,sort_order,created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
     [created, ...fields, Number(next?.next ?? 1), now()],
   );
   await audit(actor, "Тип детали создан", `${created}: ${nameRu}`);
@@ -235,18 +240,8 @@ export async function deletePartType(actor: Staff, id: string) {
   await audit(actor, "Тип детали удалён", `${id}: ${row.name_ru}`);
 }
 
-export function partName(type: PartType, side: string, position: string) {
-  const sideLabel = type.hasSide ? ({ left: "левая", right: "правая" } as Record<string, string>)[side] ?? "" : "";
-  const positionLabel = type.hasPosition ? ({ front: "передняя", rear: "задняя" } as Record<string, string>)[position] ?? "" : "";
-  return [type.nameRu, sideLabel, positionLabel].filter(Boolean).join(" ");
-}
-
-export function partNameRo(type: PartType, side: string, position: string) {
-  if (!type.nameRo) return "";
-  const sideLabel = type.hasSide ? ({ left: "stânga", right: "dreapta" } as Record<string, string>)[side] ?? "" : "";
-  const positionLabel = type.hasPosition ? ({ front: "față", rear: "spate" } as Record<string, string>)[position] ?? "" : "";
-  return [type.nameRo, sideLabel, positionLabel].filter(Boolean).join(" ");
-}
+// П15: название с родом («Зеркало левое») — общий расчёт для сервера и формы.
+export { partName, partNameRo } from "@/lib/part-naming";
 
 /* ---------- Марки, модели, поколения ---------- */
 
