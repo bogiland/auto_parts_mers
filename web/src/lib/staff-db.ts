@@ -346,6 +346,17 @@ export async function updateSettings(actor: Staff, input: Record<string, unknown
   };
   const rates = { usd: rateOf(input.rateUsd, currentRates.usd), eur: rateOf(input.rateEur, currentRates.eur), mdl: rateOf(input.rateMdl, currentRates.mdl) };
   const ratesChanged = rates.usd !== currentRates.usd || rates.eur !== currentRates.eur || rates.mdl !== currentRates.mdl;
+  // Курс для цен деталей: по нему владелец потом покупает валюту обратно, обычно он выше общего.
+  // Пусто — берётся общий курс. Шаг округления цены вверх (10 руб.): никто не придёт с 421,47.
+  const currentRules = (current as { priceRules?: { usd?: number; eur?: number; mdl?: number; roundTo?: number } }).priceRules ?? {};
+  const clearable = (value: unknown, fallback: number | undefined) => (value === "" ? undefined : rateOf(value, fallback));
+  const roundTo = input.priceRoundTo === undefined || input.priceRoundTo === "" ? currentRules.roundTo ?? 10 : Number(input.priceRoundTo);
+  if (![1, 5, 10, 50, 100].includes(roundTo)) throw new Error("Округление цены: 1, 5, 10, 50 или 100 руб.");
+  // П17: пороги сигналов дашборда. Пусто — прежнее значение (по умолчанию 2 ч, 180, 60, 180, 30 дней).
+  const currentDashboard = (current as { dashboard?: Record<string, number> }).dashboard ?? {};
+  const limit = (key: string, fallback: number, max: number) => { const raw = input[`limit_${key}`]; if (raw === undefined || raw === "") return currentDashboard[key] ?? fallback; const n = Number(raw); if (!Number.isInteger(n) || n < 1 || n > max) throw new Error("Пороги сигналов — целые числа больше нуля."); return n; };
+  const dashboard = { replyHours: limit("replyHours", 2, 72), illiquidDays: limit("illiquidDays", 180, 3650), clientIdleDays: limit("clientIdleDays", 60, 3650), donorDays: limit("donorDays", 180, 3650), ratesDays: limit("ratesDays", 30, 365) };
+  const priceRules = { usd: clearable(input.priceRateUsd, currentRules.usd), eur: clearable(input.priceRateEur, currentRules.eur), mdl: clearable(input.priceRateMdl, currentRules.mdl), roundTo };
   const rate = null;
   // Срок возврата б/у детали в днях: на карточке «Возврат N дня». Пусто — оставить прежний.
   const returnDays = input.returnDays === undefined || input.returnDays === "" ? current.returnDays : Number(input.returnDays);
@@ -373,6 +384,8 @@ export async function updateSettings(actor: Staff, input: Record<string, unknown
     operatorEndHour: Number(operatorHours.split("-")[1]?.slice(0, 2)),
     rubPerMdl: rate,
     rates: { ...rates, updatedAt: ratesChanged ? new Date().toISOString() : currentRates.updatedAt ?? "" },
+    priceRules,
+    dashboard,
     returnDays,
     phones: { pmr: normalizePhone(phonePmr), moldova: normalizePhone(phoneMoldova) },
     messengers: { viber, telegram }, socials, receipt,

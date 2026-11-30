@@ -319,3 +319,34 @@ CREATE INDEX IF NOT EXISTS part_price_history_product ON part_price_history (pro
 ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS amount numeric(14,2);
 ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS currency text;
 ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS rate numeric(12,4);
+
+-- П16 · статья: подпись к фото в тексте и связанная машина-донор (выбираются поиском, а не вводом ID).
+ALTER TABLE news_articles ADD COLUMN IF NOT EXISTS inline_caption text NOT NULL DEFAULT '';
+ALTER TABLE news_articles ADD COLUMN IF NOT EXISTS donor_id text;
+-- П16 · вакансия по полям: чем занимается, требования, что даём, зарплата (сумма, вилка или «на собеседовании»),
+-- как откликнуться. Старые вакансии сохраняют текст в description — он показывается, пока поля пусты.
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS duties text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS requirements text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS benefits text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_kind text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_from integer;
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_to integer;
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS apply_ways text[] NOT NULL DEFAULT '{form,phone,viber}';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE vacancies DROP CONSTRAINT IF EXISTS vacancies_salary_kind_check;
+ALTER TABLE vacancies ADD CONSTRAINT vacancies_salary_kind_check CHECK (salary_kind IN ('','amount','range','interview'));
+ALTER TABLE vacancy_applications ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+-- Два черновика (закрыты, не видны на сайте): обязанности заполнены, условия — пустые, их заполняет владелец.
+INSERT INTO vacancies (title, duties, requirements, benefits, schedule, location, is_open, description)
+SELECT 'Кладовщик на склад запчастей',
+  E'Приёмка деталей с разборки: осмотр, фото, бирка с артикулом.\nРазмещение по полкам и учёт места хранения.\nПодбор и выдача деталей по заказам, упаковка для отправки.\nИнвентаризация и порядок на складе.',
+  '', '', '', 'Слободзея', false, ''
+WHERE NOT EXISTS (SELECT 1 FROM vacancies WHERE title = 'Кладовщик на склад запчастей');
+INSERT INTO vacancies (title, duties, requirements, benefits, schedule, location, is_open, description)
+SELECT 'Разборщик автомобилей',
+  E'Разборка автомобилей-доноров на запчасти по списку.\nАккуратный демонтаж узлов и агрегатов без повреждений.\nОчистка и первичная проверка снятых деталей.\nСортировка деталей и передача на склад с отметкой донора.',
+  '', '', '', 'Слободзея', false, ''
+WHERE NOT EXISTS (SELECT 1 FROM vacancies WHERE title = 'Разборщик автомобилей');
+
+-- П17 · план месяца: выручку на месяц вводит владелец.
+CREATE TABLE IF NOT EXISTS owner_plans (month text PRIMARY KEY CHECK (month ~ '^\d{4}-\d{2}$'), revenue_plan integer NOT NULL CHECK (revenue_plan >= 0), updated_at timestamptz NOT NULL DEFAULT now(), actor_name text NOT NULL DEFAULT '');

@@ -48,6 +48,35 @@ export async function currentRates(): Promise<Rates> {
   return { RUB: 1, USD: value(rates.usd), EUR: value(rates.eur), MDL: value(rates.mdl), updatedAt: rates.updatedAt ?? "" };
 }
 
+/**
+ * Правило цены детали, введённой в валюте: курс для цен (выгодный владельцу — по нему он купит валюту
+ * обратно; не задан — общий курс) и округление вверх до шага (10 руб.).
+ */
+export type PriceRules = { USD: number | null; EUR: number | null; MDL: number | null; roundTo: number };
+export async function priceRules(): Promise<PriceRules> {
+  const settings = (await getSettings()) as { priceRules?: { usd?: number; eur?: number; mdl?: number; roundTo?: number } };
+  const rules = settings.priceRules ?? {};
+  const base = await currentRates();
+  const pick = (own: unknown, fallback: number | null) => (typeof own === "number" && own > 0 ? own : fallback);
+  return { USD: pick(rules.usd, base.USD), EUR: pick(rules.eur, base.EUR), MDL: pick(rules.mdl, base.MDL), roundTo: [1, 5, 10, 50, 100].includes(Number(rules.roundTo)) ? Number(rules.roundTo) : 10 };
+}
+
+/** Цена в рублях из валюты: сумма × курс, вверх до шага. 345,12 → 350; 421,47 → 430. */
+export function roundPriceUp(value: number, step: number) {
+  return Math.ceil(Math.round(value * 100) / 100 / step) * step;
+}
+
+/** Цена детали из формы: в рублях — как ввели; в валюте — по курсу для цен и с округлением вверх. */
+export async function priceFromMoneyInput(input: { amount?: unknown; currency?: unknown; rate?: unknown }) {
+  const currency = String(input.currency ?? "RUB");
+  if (currency === "RUB") return moneyFromInput(input);
+  const rules = await priceRules();
+  const fallback = rules[currency as "USD" | "EUR" | "MDL"];
+  const typed = Number(String(input.rate ?? "").replace(",", "."));
+  const money = await moneyFromInput({ ...input, rate: Number.isFinite(typed) && typed > 0 ? typed : fallback ?? undefined });
+  return { ...money, amountRub: roundPriceUp(money.amount * money.rate, rules.roundTo) };
+}
+
 export function requireOwner(actor: Staff) {
   if (actor.role !== "owner") throw new Error("Раздел денег доступен только владельцу.");
 }

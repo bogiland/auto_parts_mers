@@ -21,11 +21,16 @@ export const moneyCurrencies = [
 const parse = (value: string) => Number(value.replace(",", ".").replace(/\s/g, ""));
 const sign = (currency: string) => moneyCurrencies.find((item) => item.id === currency)?.sign ?? currency;
 
-export function moneyRub(value: MoneyValue) {
+/** Правило цены детали: в валюте — округление вверх до шага (10 руб.). Для расходов и продаж его нет. */
+export type PriceRoundRule = { roundTo: number };
+
+export function moneyRub(value: MoneyValue, rule?: PriceRoundRule | null) {
   if (value.amount.trim() === "") return null;
   const amount = parse(value.amount);
   const rate = value.currency === "RUB" ? 1 : parse(value.rate);
-  return Number.isFinite(amount) && Number.isFinite(rate) && rate > 0 ? Math.round(amount * rate) : null;
+  if (!(Number.isFinite(amount) && Number.isFinite(rate) && rate > 0)) return null;
+  if (rule && value.currency !== "RUB") return Math.ceil(Math.round(amount * rate * 100) / 100 / rule.roundTo) * rule.roundTo;
+  return Math.round(amount * rate);
 }
 
 export function emptyMoney(): MoneyValue {
@@ -44,10 +49,13 @@ export function moneyLine(value: { amount: number | string; currency: string; ra
   return `${amount} ${sign(value.currency)} ≈ ${rub === null ? "—" : rub.toLocaleString("ru-RU")} руб. ПМР${value.rate ? ` по курсу ${String(value.rate).replace(".", ",")}` : ""}`;
 }
 
-export function MoneyInput({ label, value, onChange, rates, name = "money", required = true, autoFocus = false, disabled = false }: {
+export function MoneyInput({ label, value, onChange, rates, name = "money", required = true, autoFocus = false, disabled = false, price = null }: {
   label: string; value: MoneyValue; onChange: (next: MoneyValue) => void; rates: RatesView; name?: string; required?: boolean; autoFocus?: boolean; disabled?: boolean;
+  /** Цена детали: rates — курс для цен, итог в валюте округляется вверх до шага. */
+  price?: PriceRoundRule | null;
 }) {
-  const rub = moneyRub(value);
+  const rub = moneyRub(value, price);
+  const exact = price && value.currency !== "RUB" ? parse(value.amount) * parse(value.rate) : null;
   const foreign = value.currency !== "RUB";
   const setCurrency = (currency: string) => {
     const rate = currency === "RUB" ? "" : String(rates[currency as keyof RatesView] ?? "");
@@ -65,6 +73,7 @@ export function MoneyInput({ label, value, onChange, rates, name = "money", requ
         ? (missingRate ? `Курса ${sign(value.currency)} нет в настройках — впишите курс ниже.` : "Введите сумму")
         : foreign ? `${parse(value.amount).toLocaleString("ru-RU")} ${sign(value.currency)} ≈ ${rub.toLocaleString("ru-RU")} руб. ПМР` : `${rub.toLocaleString("ru-RU")} руб. ПМР`}
     </p>
-    {foreign && <label className="admin-money-rate">Курс: руб. ПМР за 1 {sign(value.currency)}<input inputMode="decimal" name={`${name}-rate`} onChange={(event) => onChange({ ...value, rate: event.target.value })} placeholder="16,50" required={required} value={value.rate} /><small className="admin-muted">из настроек, можно поправить; сохранится вместе с суммой</small></label>}
+    {rub !== null && exact !== null && Number.isFinite(exact) && <p className="admin-muted" data-price-rounding>По курсу для цен {value.rate.replace(".", ",")} выходит {exact.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} — округлено вверх до {price!.roundTo} руб.</p>}
+    {foreign && <label className="admin-money-rate">{price ? "Курс для цен" : "Курс"}: руб. ПМР за 1 {sign(value.currency)}<input inputMode="decimal" name={`${name}-rate`} onChange={(event) => onChange({ ...value, rate: event.target.value })} placeholder="16,50" required={required} value={value.rate} /><small className="admin-muted">из настроек, можно поправить; сохранится вместе с суммой</small></label>}
   </fieldset>;
 }

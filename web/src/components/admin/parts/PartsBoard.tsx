@@ -15,6 +15,8 @@ const AddPartWizard = dynamic(() => import("./AddPartWizard").then((module) => m
 import type { PartType, VehicleMake } from "@/lib/reference-db";
 import type { AttrTemplate, Attrs } from "@/lib/attributes";
 import { MoneyInput, moneyLine, moneyRub, rubMoney, type MoneyValue, type RatesView } from "@/components/admin/MoneyInput";
+/** Курс для цен деталей и шаг округления вверх (настройки). */
+type PriceRulesView = RatesView & { roundTo: number };
 import { AttributeFields, crossToText, draftFrom, fieldsFor, type AttrDraft, type CategoryRef } from "./AttributeFields";
 
 type Photo = { src: string; closeup: boolean; preview?: string };
@@ -51,6 +53,9 @@ const filters = [
   { id: "stale", label: "Давно не продавалась" },
   // П15: сохранены коротким путём — без OEM или характеристик. Дозаполнить с компьютера.
   { id: "to_fill", label: "Дозаполнить" },
+  // П17: сигналы дашборда ведут сюда же.
+  { id: "illiquid", label: "Неликвид" },
+  { id: "consumables_out", label: "Расходники закончились" },
 ] as const;
 
 type PartsPage = { rows: PartListRow[]; total: number; page: number; pages: number; pageSize: number };
@@ -74,9 +79,9 @@ function writeUndos(list: Undo[]) {
  * «Назад» возвращает к тому же списку. В строке — только нужное и миниатюра 48 px; полная деталь
  * загружается, когда её открыли.
  */
-export function PartsBoard({ page, counts, filter, query: initialQuery, types, categories, donors, makes, locations, typeUsage, openWizard = false, templates = [], brands = [], categoryRefs = [], rates, owner = false }: {
+export function PartsBoard({ page, counts, filter, query: initialQuery, types, categories, donors, makes, locations, typeUsage, openWizard = false, templates = [], brands = [], categoryRefs = [], rates, priceRules, owner = false }: {
   page: PartsPage; counts: Record<string, number>; filter: string; query: string; types: PartType[]; categories: Category[]; donors: Donor[]; makes: VehicleMake[];
-  locations: string[]; typeUsage: Record<string, number>; openWizard?: boolean; rates: RatesView; owner?: boolean;
+  locations: string[]; typeUsage: Record<string, number>; openWizard?: boolean; rates: RatesView; priceRules: PriceRulesView; owner?: boolean;
   templates?: AttrTemplate[]; brands?: { id: string; name: string }[]; categoryRefs?: CategoryRef[];
 }) {
   const router = useRouter();
@@ -201,13 +206,15 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
     {notice && <p className="admin-success" role="status">{notice}</p>}
     {error && !edit && <p className="admin-error" role="alert">{error}</p>}
     {/* Плашки «Отменить» — поверх страницы внизу экрана: список под курсором не сдвигается. */}
-    {liveUndos.length > 0 && <div className="admin-undo-stack">{liveUndos.map((item) => {
+    {/* Плашки компактные: видны две последние продажи в одну строку, остальные — счётчиком. Раньше пять
+        плашек по три строки закрывали полэкрана вместе с кнопками «−1». Отменить старую можно и в «Истории остатка». */}
+    {liveUndos.length > 0 && <div className="admin-undo-stack">{liveUndos.slice(0, 2).map((item) => {
       const left = Math.max(0, Math.ceil((Date.parse(item.until) - clock) / 1000));
-      return <div className="admin-success admin-row" data-undo-bar={item.moveId} key={item.moveId} role="status">
-        <span>Продано офлайн: «{item.name}» за {money(item.amount)} Отменить можно ещё {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}.</span>
+      return <div className="admin-success admin-undo-bar" data-undo-bar={item.moveId} key={item.moveId} role="status">
+        <span title={`Продано офлайн: «${item.name}» за ${money(item.amount)}`}>−1 «{item.name}» · {money(item.amount)} · {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</span>
         <button className="admin-ghost-button" data-undo={item.moveId} disabled={busy} onClick={() => void undo(item)} type="button"><Undo2 size={14} />Отменить</button>
       </div>;
-    })}</div>}
+    })}{liveUndos.length > 2 && <div className="admin-success admin-undo-bar" data-undo-more><span>Ещё {liveUndos.length - 2} продаж можно отменить в «Истории остатка» детали.</span></div>}</div>}
 
     <div className="admin-list">
       {visible.map((part) => <div className="admin-card admin-part-row" key={part.id}>
@@ -230,7 +237,7 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
           <button aria-label={part.hidden ? "Показать на сайте" : "Скрыть с сайта"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "part-hidden", id: part.id, hidden: !part.hidden }, part.hidden ? "Деталь снова на сайте" : "Деталь скрыта"))} type="button">{part.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
           <button aria-label="Изменить" className="admin-icon-button" onClick={() => void open(part.id, false)} type="button"><Pencil size={16} /></button>
         </span>
-        {selling?.id === part.id && <form className="admin-sell-form" data-sell-form={part.id} onSubmit={(event) => { event.preventDefault(); void sell(part, selling.money); }}>
+        {selling?.id === part.id && <form className="admin-sell-form" data-sell-form={part.id} ref={(form) => { if (form && form.dataset.shown !== "1") { form.dataset.shown = "1"; form.scrollIntoView({ block: "center" }); } }} onSubmit={(event) => { event.preventDefault(); void sell(part, selling.money); }}>
           <MoneyInput autoFocus label="Продано за" name="price" onChange={(next) => setSelling({ id: part.id, money: next })} rates={rates} value={selling.money} />
           <button className="admin-button" data-sell-confirm disabled={busy || moneyRub(selling.money) === null} type="submit">Продать −1</button>
           <button className="admin-ghost-button" onClick={() => setSelling(null)} type="button">Отмена</button>
@@ -245,13 +252,13 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
       <button className="admin-button" disabled={page.page >= page.pages} onClick={() => go({ page: page.page + 1 })} type="button">Дальше →</button>
     </nav>}
 
-    {wizard && <AddPartWizard brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} donors={donors} locations={locations} makes={makes} onClose={closeWizard} rates={rates} typeUsage={typeUsage} types={types} />}
-    {edit && <PartEditor brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} error={error} key={edit.id} moneyInfo={editMoney} moves={moves} onClose={() => { setEdit(null); setMoves(null); }} owner={owner} part={edit} rates={rates} run={run} />}
+    {wizard && <AddPartWizard brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} donors={donors} locations={locations} makes={makes} onClose={closeWizard} priceRules={priceRules} typeUsage={typeUsage} types={types} />}
+    {edit && <PartEditor brands={brands} categoryRefs={categoryRefs} templates={templates} categories={categories} error={error} key={edit.id} moneyInfo={editMoney} moves={moves} onClose={() => { setEdit(null); setMoves(null); }} owner={owner} part={edit} priceRules={priceRules} run={run} />}
   </>;
 }
 
-function PartEditor({ part, categories, moves, error, run, onClose, templates, brands, categoryRefs, rates, owner, moneyInfo }: {
-  part: Part; categories: Category[]; moves: Move[] | null; error: string; rates: RatesView; owner: boolean; moneyInfo: PartMoney | null;
+function PartEditor({ part, categories, moves, error, run, onClose, templates, brands, categoryRefs, priceRules, owner, moneyInfo }: {
+  part: Part; categories: Category[]; moves: Move[] | null; error: string; priceRules: PriceRulesView; owner: boolean; moneyInfo: PartMoney | null;
   run: (body: Record<string, unknown>, success: string) => Promise<boolean>; onClose: () => void;
   templates: AttrTemplate[]; brands: { id: string; name: string }[]; categoryRefs: CategoryRef[];
 }) {
@@ -303,7 +310,7 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
         <label className="admin-field admin-field-wide">Название, русский<input onChange={(event) => setNameRu(event.target.value)} value={nameRu} /></label>
         <label className="admin-field admin-field-wide">Название, румынский<input onChange={(event) => setNameRo(event.target.value)} value={nameRo} /></label>
         <label className="admin-field">Состояние<select onChange={(event) => setCondition(event.target.value)} value={condition}><option value="">Не указано</option>{conditions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-        <MoneyInput disabled={onRequest} label="Цена" name="edit-price" onChange={setPrice} rates={rates} required={!onRequest} value={price} />
+        <MoneyInput disabled={onRequest} label="Цена" name="edit-price" onChange={setPrice} price={priceRules} rates={priceRules} required={!onRequest} value={price} />
         <label className="admin-field admin-field-check"><input checked={onRequest} onChange={(event) => setOnRequest(event.target.checked)} type="checkbox" />Цена по запросу</label>
         {owner && <label className="admin-field">Себестоимость, руб. ПМР<input data-edit-cost inputMode="numeric" onChange={(event) => setCost(event.target.value)} placeholder="не указана" value={cost} /><span className="admin-note">видит только владелец</span></label>}
         <label className="admin-field">Остаток<input min="0" onChange={(event) => setStock(event.target.value)} type="number" value={stock} /></label>

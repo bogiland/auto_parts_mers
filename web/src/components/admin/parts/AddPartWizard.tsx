@@ -44,10 +44,12 @@ function blank(keep: Partial<WizardDraft> = {}): WizardDraft {
   };
 }
 
-export function AddPartWizard({ donors, types, categories, makes, locations, typeUsage, onClose, templates = [], brands = [], categoryRefs = [], rates }: {
+export function AddPartWizard({ donors, types, categories, makes, locations, typeUsage, onClose, templates = [], brands = [], categoryRefs = [], priceRules }: {
   donors: WizardDonor[]; types: PartType[]; categories: Category[]; makes: VehicleMake[]; locations: string[];
   typeUsage: Record<string, number>; onClose: () => void;
-  templates?: AttrTemplate[]; brands?: { id: string; name: string }[]; categoryRefs?: CategoryRef[]; rates: RatesView;
+    templates?: AttrTemplate[]; brands?: { id: string; name: string }[]; categoryRefs?: CategoryRef[];
+  /** Курс для цен деталей и шаг округления вверх: 120 $ по 16,80 = 2 016 → 2 020 руб. */
+  priceRules: RatesView & { roundTo: number };
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<WizardDraft>(() => blank());
@@ -103,7 +105,7 @@ export function AddPartWizard({ donors, types, categories, makes, locations, typ
     const values = Object.fromEntries(Object.entries(draft.attrs).filter(([, value]) => value !== "").map(([key, value]) => [key, value === "true" ? true : value === "false" ? false : value]));
     return [nameHint(partName(type, draft.side, draft.position), fields, values), donor ? donorLabel(donor) : ""].filter(Boolean).join(" ");
   }, [type, draft.side, draft.position, draft.attrs, donor, fields]);
-  const priceRub = moneyRub(draft.money);
+  const priceRub = moneyRub(draft.money, priceRules);
   const priceReady = draft.onRequest || priceRub !== null;
   const missing = [!photos.length && "фото", !draft.typeId && "тип", !draft.brandId && "бренд", !priceReady && "цена"].filter(Boolean) as string[];
 
@@ -209,7 +211,7 @@ export function AddPartWizard({ donors, types, categories, makes, locations, typ
       {step === 2 && <BrandList brandId={draft.brandId} brands={brandList} busy={busy} onCreate={createBrand} onPick={pickBrand} />}
       {step === 3 && <div className="admin-step" data-price-step>
         {type && <p className="admin-note" data-name-preview>В каталоге: <strong>{draft.nameRu || autoName}</strong></p>}
-        <MoneyInput autoFocus disabled={draft.onRequest} label="Цена" name="price" onChange={(money: MoneyValue) => update({ money })} rates={rates} required={!draft.onRequest} value={draft.money} />
+        <MoneyInput autoFocus disabled={draft.onRequest} label="Цена" name="price" onChange={(money: MoneyValue) => update({ money })} price={priceRules} rates={priceRules} required={!draft.onRequest} value={draft.money} />
         {hint
           ? <p className="admin-muted" data-price-hint>Такие продавали: {hint.count} шт., от {rub(hint.min)} до {rub(hint.max)}, обычно {rub(hint.median)}. <button className="admin-link-button" onClick={() => update({ money: { amount: String(hint.median), currency: "RUB", rate: "" }, onRequest: false })} type="button">Поставить {rub(hint.median)}</button></p>
           : draft.typeId ? <p className="admin-muted" data-price-hint>Продаж такого типа ещё не было — подсказки нет.</p> : null}

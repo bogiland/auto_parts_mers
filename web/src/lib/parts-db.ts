@@ -11,7 +11,7 @@ import { encodePartImage } from "@/lib/images";
 import { AttrError, cleanAttrs, cleanCrossNumbers, nameHint, templatesFor, type Attrs, type CrossNumber } from "@/lib/attributes";
 import { categoryPath, listAttrTemplates } from "@/lib/attributes-db";
 import { isDemoTag, notDemo, showDemo } from "@/lib/demo";
-import { moneyFromInput } from "@/lib/money-db";
+import { priceFromMoneyInput } from "@/lib/money-db";
 
 type Row = Record<string, string | number | null>;
 export type PartDbRow = Row;
@@ -222,7 +222,7 @@ export const partColumns = `p.*, b.name AS brand_name, ${donorTitleSql} AS donor
   t.name_ru AS type_name, t.return_restricted AS type_return, t.consumable AS type_consumable`;
 const partSelect = `SELECT ${partColumns} ${partFrom}`;
 
-export type PartFilter = "all" | "no_photo" | "no_price" | "no_ro" | "no_stock" | "stale" | "to_fill";
+export type PartFilter = "all" | "no_photo" | "no_price" | "no_ro" | "no_stock" | "stale" | "to_fill" | "illiquid" | "consumables_out";
 
 /**
  * П11: одна формула для фильтров списка деталей и для дашборда. Раньше дашборд считал «без фото»
@@ -239,6 +239,10 @@ export const partFilterSql: Record<Exclude<PartFilter, "all">, string> = {
   stale: "(NULLIF(p.sold_at, '') IS NULL OR NULLIF(p.sold_at, '')::timestamptz < now() - interval '90 days')",
   // П15: короткий путь сохраняет деталь без OEM и характеристик — она попадает сюда, а не блокирует сохранение.
   to_fill: "(COALESCE(p.oem_number, '') = '' OR COALESCE(p.attrs, '{}'::jsonb) = '{}'::jsonb)",
+  // П17: неликвид — в наличии и не продавалась дольше порога из настроек (по умолчанию 180 дней).
+  illiquid: "(p.stock > 0 AND p.hidden = 0 AND COALESCE(NULLIF(p.sold_at, '')::timestamptz, NULLIF(p.created_at, '')::timestamptz, now()) < now() - (COALESCE(NULLIF((SELECT value::jsonb->'dashboard'->>'illiquidDays' FROM settings WHERE id = 1), '')::int, 180) * interval '1 day'))",
+  // П17: ходовой расходник закончился — тип «расходник», продавался, остаток 0.
+  consumables_out: "(p.stock = 0 AND p.hidden = 0 AND NULLIF(p.sold_at, '') IS NOT NULL AND EXISTS (SELECT 1 FROM ref_part_types t WHERE t.id = p.part_type_id AND t.consumable = 1))",
 };
 const partFilterIds = Object.keys(partFilterSql) as Exclude<PartFilter, "all">[];
 
@@ -473,7 +477,7 @@ return (await transaction(async () => {
 async function priceFromInput(input: Record<string, unknown>) {
   const raw = input.money as { amount?: unknown; currency?: unknown; rate?: unknown } | undefined;
   if (raw && typeof raw === "object" && String(raw.amount ?? "").trim() !== "") {
-    const money = await moneyFromInput(raw);
+    const money = await priceFromMoneyInput(raw);
     if (money.amountRub > 10_000_000) throw new Error("Цена слишком большая.");
     return money;
   }

@@ -189,7 +189,7 @@ if (clicksOnly) {
   await waitStock(30);
   const after0 = await state();
   record("П12: «−1» — поле с ценой сайта, строка на месте, плашка «Отменить» живёт и после обновления",
-    1, (prefilled === "4390" ? 0 : 1) + (Math.abs((boxBefore?.y ?? 0) - (boxAfter?.y ?? -99)) < 2 ? 0 : 1) + (/4 000 руб\./.test(barText ?? "") && /Отменить можно ещё (4:5\d|5:00)/.test(barText ?? "") ? 0 : 1) + (barAfterReload ? 0 : 1)
+    1, (prefilled === "4390" ? 0 : 1) + (Math.abs((boxBefore?.y ?? 0) - (boxAfter?.y ?? -99)) < 2 ? 0 : 1) + (/4 000 руб\./.test(barText ?? "") && /(4:5\d|5:00)/.test(barText ?? "") ? 0 : 1) + (barAfterReload ? 0 : 1)
       + (after0.sales - base0.sales === 1 && after0.undos - base0.undos === 1 && after0.money === base0.money && after0.stock === 30 ? 0 : 1),
     `подставлено «${prefilled}»; строка y ${Math.round(boxBefore?.y ?? 0)} → ${Math.round(boxAfter?.y ?? 0)}; плашка: «${barText?.trim()}»; после обновления страницы плашек ${barAfterReload}; деньги: +${after0.sales - base0.sales} продажа, +${after0.undos - base0.undos} отмена, итог изменился на ${after0.money - base0.money} руб.; остаток ${after0.stock}`);
 

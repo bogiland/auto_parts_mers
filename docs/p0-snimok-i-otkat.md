@@ -431,3 +431,47 @@ SELECT COUNT(*) FILTER (WHERE o.crm_case_id IS NULL) AS orders_without_link
 | Донор «QA П15» | `donors.demo_tag = 'p12-qa'`, `visible = 0` | скрыт |
 | Заказы из обращений по заявкам «Зеркало проверочное П14» | телефоны +3737790…, комментарий «Откат проверки П14» | выданы и сразу возвращены штатно: деньги и склад обратными строками |
 | Обращения проверки (+3737790…, «QA очередь») | телефоны проверки | «QA очередь» закрыты отказом; обращения из «нового обращения» остались «В работе» в локальной базе |
+
+## П16–П17 и правило цены: публикации, вакансии, дашборд
+
+Миграция — в конце `web/db/operations.sql`, локально применена дважды. SQL для прода:
+
+```sql
+-- статья: подпись к фото в тексте и машина-донор
+ALTER TABLE news_articles ADD COLUMN IF NOT EXISTS inline_caption text NOT NULL DEFAULT '';
+ALTER TABLE news_articles ADD COLUMN IF NOT EXISTS donor_id text;
+-- вакансия по полям; старые вакансии сохраняют текст в description
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS duties text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS requirements text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS benefits text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_kind text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_from integer;
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_to integer;
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS apply_ways text[] NOT NULL DEFAULT '{form,phone,viber}';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE vacancies DROP CONSTRAINT IF EXISTS vacancies_salary_kind_check;
+ALTER TABLE vacancies ADD CONSTRAINT vacancies_salary_kind_check CHECK (salary_kind IN ('','amount','range','interview'));
+ALTER TABLE vacancy_applications ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+-- два черновика (закрыты, на сайте не видны): «Кладовщик на склад запчастей» и «Разборщик автомобилей»
+-- — INSERT … WHERE NOT EXISTS, см. файл миграции
+-- план месяца
+CREATE TABLE IF NOT EXISTS owner_plans (month text PRIMARY KEY CHECK (month ~ '^\d{4}-\d{2}$'), revenue_plan integer NOT NULL CHECK (revenue_plan >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(), actor_name text NOT NULL DEFAULT '');
+```
+
+Настройки (в JSON `settings`, без миграции): `priceRules` — курс для цен деталей ($, €, L) и шаг округления вверх
+(по умолчанию 10 руб.); `dashboard` — пороги сигналов. Пока их не сохранили в «Настройках», действуют значения
+по умолчанию: курс для цен = общий курс, округление до 10, пороги 2 ч / 180 / 60 / 180 / 30 дней.
+
+Старые записи: у отклика, созданного до миграции, дата — время применения миграции (точной даты нет).
+Старые вакансии без зарплаты остаются открытыми, но при следующей правке их нельзя сохранить открытыми
+без зарплаты, графика и способа отклика.
+
+### Записи проверок П16–П17 (только локально)
+
+| Что | Метка | Состояние |
+|---|---|---|
+| Баннеры «QA П16 …» | рекламодатель | выключены |
+| Новости «Проверка П16: разбор фары …» | заголовок | сняты с публикации |
+| Отзывы «Проверка П16 …» | имя | скрыты |
+| Вакансия «Кладовщик на склад запчастей» | — | возвращена в черновик с пустыми условиями |
