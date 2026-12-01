@@ -104,7 +104,7 @@ export function parseCatalogFilters(params: SearchParamsRecord): CatalogFilters 
     page: Math.max(1, Math.floor(Number(first(params.page)) || 1)),
     priceFrom: positiveNumber(first(params.price_from)),
     priceTo: positiveNumber(first(params.price_to)),
-    query: first(params.q)?.trim() ?? "",
+    query: first(params.q)?.trim().slice(0, 100) ?? "",
     sort: sort === "price_asc" || sort === "price_desc" || sort === "availability" ? sort : "relevance",
     vehicle: first(params.vehicle) || undefined,
     view: view === "list" ? "list" : "grid",

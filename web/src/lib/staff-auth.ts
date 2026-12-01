@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { session, type Role, type Staff } from "@/lib/staff-db";
+import { sameOriginRequest } from "@/lib/http";
 
 export const cookieName = "naa_staff_session";
 
@@ -38,7 +39,7 @@ export async function requireStaff(role?: Role): Promise<Staff> {
   if (role && staff.role !== role) notFound();
   return staff;
 }
+/** Та же проверка, что у публичных форм (учитывает HTTPS-прокси), см. lib/http.ts. */
 export function sameOrigin(request: Request) {
-  const origin = request.headers.get("origin");
-  return Boolean(origin && origin === new URL(request.url).origin);
+  return sameOriginRequest(request);
 }

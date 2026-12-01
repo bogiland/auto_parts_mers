@@ -4,6 +4,7 @@ import { BodyTooLarge, bodyLimits, clientIp, humanOrFallback, logFailure, readJs
 import { partByPublicId } from "@/lib/parts-db";
 import { allow, tooMany, windows } from "@/lib/rate-limit";
 import { isAfterHours } from "@/lib/working-hours";
+import { humanFields, humanRefused, verifyHuman } from "@/lib/human-check";
 
 export const runtime = "nodejs";
 
@@ -47,6 +48,8 @@ export async function POST(request: Request) {
 
   const ip = clientIp(request);
   if (!(await allow("inquiry:ip", ip, windows.inquiryIp))) return tooMany();
+  if (!(await allow("inquiry:phone", phone, windows.inquiryPhone))) return tooMany();
+  if (!(await verifyHuman(humanFields(body)))) return humanRefused();
 
   try {
     const id = await createInquiry(phone, part, vehicle, source as "expert" | "catalog", details);

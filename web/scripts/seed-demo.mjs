@@ -1,3 +1,4 @@
+import "./no-prod.mjs";
 import "./env.mjs";
 import pg from "pg";
 import { existsSync, mkdirSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";

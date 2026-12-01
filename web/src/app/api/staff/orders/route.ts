@@ -1,4 +1,4 @@
-import { bodyFailure, bodyLimits, humanOrFallback, readJson } from "@/lib/http";
+import { bodyFailure, bodyLimits, humanOrFallback, readJson, publicOrigin } from "@/lib/http";
 import { cookies } from "next/headers";
 import { cookieName, sameOrigin } from "@/lib/staff-auth";
 import { revealPhone, session } from "@/lib/staff-db";
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       case "order-status": (await changeStatus(actor, id(), String(body.status), body.version, typeof body.comment === "string" ? body.comment : "", body.from)); break;
       // П13: «Выдать + чек» — статус, деньги и чек одной транзакцией.
       case "issue-receipt": {
-        const result = (await issueWithReceipt(actor, id(), body.version, new URL(request.url).origin, body.from));
+        const result = (await issueWithReceipt(actor, id(), body.version, publicOrigin(request), body.from));
         return json({ ok: true, ...result, url: `/receipt/${result.token}` });
       }
       case "delivery-plan": (await setDeliveryPlan(actor, id(), body, body.version)); break;
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       case "against-advice": (await setAgainstAdvice(actor, id(), body.value === true, body.version)); break;
       case "issue-photos": return json({ ok: true, photos: (await setIssuePhotos(actor, id(), body.photos, body.version)) });
       case "receipt": {
-        const result = (await buildReceipt(actor, id(), body.version, new URL(request.url).origin));
+        const result = (await buildReceipt(actor, id(), body.version, publicOrigin(request)));
         return json({ ok: true, ...result, url: `/receipt/${result.token}` });
       }
       case "fiscal-number": (await setFiscalNumber(actor, id(), body.value, body.version)); break;
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
         // В обычном ответе телефона нет — только маска. Полный номер отдаётся
         // отдельным действием «order-phone», и каждый такой показ попадает в журнал.
         const { phone: _hidden, ...safe } = order;
-        return json({ ok: true, order: safe, returns: (await returnsOfOrder(order.id)), message: messageTemplates(order, (await getSettings()), new URL(request.url).origin) });
+        return json({ ok: true, order: safe, returns: (await returnsOfOrder(order.id)), message: messageTemplates(order, (await getSettings()), publicOrigin(request)) });
       }
       case "create-return": (await createReturn(actor, body)); break;
       case "create-call-order": return json({ ok: true, ...(await createCallOrder(actor, body)) });
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       case "order-message": {
         const order = (await orderDetail(id()));
         if (!order) throw new Error("Заказ не найден.");
-        return json({ ok: true, ...messageTemplates(order, (await getSettings()), new URL(request.url).origin) });
+        return json({ ok: true, ...messageTemplates(order, (await getSettings()), publicOrigin(request)) });
       }
       case "order-phone": {
         const phone = (await revealPhone(actor, id()));

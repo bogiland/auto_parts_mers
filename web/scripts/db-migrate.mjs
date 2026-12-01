@@ -29,7 +29,7 @@ if (!url) {
 const schema = readFileSync(path.join("db", "schema.sql"), "utf8");
 const client = new pg.Client({
   connectionString: url,
-  ssl: url.includes("localhost") || url.includes("127.0.0.1") ? undefined : { rejectUnauthorized: false },
+  ssl: url.includes("localhost") || url.includes("127.0.0.1") || url.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
 });
 
 await client.connect();

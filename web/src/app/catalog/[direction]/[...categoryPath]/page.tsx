@@ -20,16 +20,6 @@ type CatalogCategoryPageProps = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function generateStaticParams() {
-  // Адреса марок и моделей берутся из того же справочника, что и меню: только машины,
-  // детали с которых есть на складе. Пустых страниц в карте сайта не появляется.
-  const makes = await showroomVehicles();
-  return makes.flatMap((make) => [
-    { direction: "legkovye", categoryPath: [make.slug] },
-    ...make.models.map((model) => ({ direction: "legkovye", categoryPath: [make.slug, model.slug] })),
-  ]);
-}
-
 export async function generateMetadata({ params }: CatalogCategoryPageProps) {
   const { categoryPath, direction } = await params;
   const own = (await findPublicCategory(categoryPath.at(-1) ?? ""));

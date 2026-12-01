@@ -1,32 +1,20 @@
 import { NextResponse } from "next/server";
 
+import { clientIp } from "@/lib/http";
+import { allow, tooMany, windows } from "@/lib/rate-limit";
 import { getSuggestions } from "@/lib/search/catalog-search";
-import { normalizeQuery } from "@/lib/search/query";
+import { maxQueryLength, normalizeQuery } from "@/lib/search/query";
 
-const requests = new Map<string, { count: number; startedAt: number }>();
-const rateWindowMs = 1000;
-const rateLimit = 20;
-
-function isRateLimited(request: Request) {
-  const address = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  const now = Date.now();
-  const current = requests.get(address);
-
-  if (!current || now - current.startedAt > rateWindowMs) {
-    requests.set(address, { count: 1, startedAt: now });
-    return false;
-  }
-
-  current.count += 1;
-  return current.count > rateLimit;
-}
+export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  if (isRateLimited(request)) {
-    return NextResponse.json({ error: "Слишком много запросов" }, { status: 429 });
-  }
+  // П18: счётчик в базе, общий для всех процессов (раньше — в памяти каждого процесса свой).
+  if (!(await allow("suggest:ip", clientIp(request), windows.searchSuggestIp))) return tooMany();
 
-  const query = normalizeQuery(new URL(request.url).searchParams.get("q") ?? "");
+  const raw = new URL(request.url).searchParams.get("q") ?? "";
+  // Длиннее номера детали с маркой и моделью запрос не бывает; длинная строка — только нагрузка.
+  if (raw.length > maxQueryLength * 2) return NextResponse.json({ message: "Слишком длинный запрос." }, { status: 414 });
+  const query = normalizeQuery(raw).slice(0, maxQueryLength);
   const headers = { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" };
 
   if (query.length < 2) {

@@ -2,6 +2,7 @@ import { applyVacancy } from "@/lib/vacancies";
 import { BodyTooLarge, bodyLimits, clientIp, humanOrFallback, logFailure, readJson, sameOriginRequest } from "@/lib/http";
 import { allow, tooMany, windows } from "@/lib/rate-limit";
 import { toInternational } from "@/lib/staff-db";
+import { humanFields, humanRefused, verifyHuman } from "@/lib/human-check";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
   if (!(await allow("apply:ip", ip, windows.applyIp))) return tooMany();
   const phone = typeof body.phone === "string" ? body.phone : "";
   if (phone && !(await allow("apply:phone", toInternational(phone) || phone, windows.applyPhone))) return tooMany();
+  if (!(await verifyHuman(humanFields(body)))) return humanRefused();
 
   try {
     await applyVacancy(body);

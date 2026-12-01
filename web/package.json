@@ -26,6 +26,7 @@
     "seed:attributes": "node scripts/seed-attributes.mjs",
     "fill:starters": "node scripts/fill-starters.mjs",
     "migrate:rub": "node scripts/migrate-currency-rub.mjs",
+    "check:prod": "node scripts/check-prod.mjs",
     "seed:site": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-site.mjs"
   },
   "dependencies": {

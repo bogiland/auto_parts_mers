@@ -27,7 +27,7 @@ if (process.env.NAA_DB_READONLY) { console.error("NAA_DB_READONLY задана: 
 
 const client = new pg.Client({
   connectionString: url,
-  ssl: url.includes("localhost") || url.includes("127.0.0.1") ? undefined : { rejectUnauthorized: false },
+  ssl: url.includes("localhost") || url.includes("127.0.0.1") || url.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
 });
 await client.connect();
 

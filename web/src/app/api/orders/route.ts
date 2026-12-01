@@ -4,6 +4,7 @@ import { currentCustomer } from "@/lib/customer-auth";
 import { guestCookieHeader, readGuestId } from "@/lib/guest-session";
 import { BodyTooLarge, bodyLimits, clientIp, logFailure, readJson, sameOriginRequest } from "@/lib/http";
 import { allow, tooMany, windows } from "@/lib/rate-limit";
+import { humanFields, humanRefused, verifyHuman } from "@/lib/human-check";
 import { toInternational } from "@/lib/staff-db";
 
 export const runtime = "nodejs";
@@ -51,6 +52,9 @@ export async function POST(request: Request) {
   if (!repeat) {
     if (!(await allow("checkout:ip", ip, windows.checkoutIp))) return tooMany();
     if (!(await allow("checkout:phone", toInternational(input.phone) || input.phone, windows.checkoutPhone))) return tooMany();
+    // П18: проверка «не робот» — после лимитов, чтобы перебор не шёл в Cloudflare.
+    // Повтор того же заказа её не проходит: токен одноразовый и уже потрачен первой попыткой.
+    if (!(await verifyHuman(humanFields(input as unknown as Record<string, unknown>)))) return humanRefused();
   }
 
   const headers: Record<string, string> = { "Cache-Control": "no-store" };

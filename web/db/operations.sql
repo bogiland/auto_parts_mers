@@ -350,3 +350,15 @@ WHERE NOT EXISTS (SELECT 1 FROM vacancies WHERE title = 'Разборщик ав
 
 -- П17 · план месяца: выручку на месяц вводит владелец.
 CREATE TABLE IF NOT EXISTS owner_plans (month text PRIMARY KEY CHECK (month ~ '^\d{4}-\d{2}$'), revenue_plan integer NOT NULL CHECK (revenue_plan >= 0), updated_at timestamptz NOT NULL DEFAULT now(), actor_name text NOT NULL DEFAULT '');
+
+-- П18. Метка демонабора. Её создавал только демо-скрипт, а витрина фильтрует по ней (notDemo):
+-- на чистой боевой базе без этой колонки сайт отдавал 500. Добавление безопасно для старых записей.
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['ad_banners','catalog_products','crm_cases','crm_clients','crm_events','crm_tasks','donors','inquiries','news_articles','orders','product_reviews','ref_categories','ref_generations','ref_makes','ref_models','ref_part_types','search_misses','staff_users','vacancies','vacancy_applications'] LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS demo_tag text', t);
+    END IF;
+  END LOOP;
+END $$;

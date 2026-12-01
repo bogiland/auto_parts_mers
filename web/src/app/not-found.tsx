@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -9,6 +10,8 @@ import { getSettings } from "@/lib/checkout-db";
  * человек упирался в неё без единой ссылки. Теперь здесь поиск и дорога обратно.
  */
 export default async function NotFound() {
+  // П18: шапка и подвал читают меню из базы — страницу собираем по запросу, а не при сборке образа (там базы нет).
+  await connection();
   const settings = await getSettings().catch(() => null);
   return <>
     <SiteHeader hours={settings?.operatorHours ?? ""} phone={settings?.phones.moldova ?? ""} />

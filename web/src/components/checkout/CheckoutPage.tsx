@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PhoneInput } from "@/components/forms/PhoneInput";
+import { useHumanCheck } from "@/components/forms/HumanCheck";
 import { clearCart, useCart } from "@/lib/cart-store";
 import type { CheckoutSettings, OrderResult } from "@/lib/checkout-db";
 import { OrderReceipt } from "./OrderReceipt";
@@ -11,7 +12,7 @@ import { formatRub } from "@/lib/money";
 
 export type CheckoutAccount = { customer: { name: string; surname: string; phone: string }; addresses: { street: string; city: string; isDefault: boolean }[] } | null;
 export type CatalogItem = { id: string; name: string; priceMdl: number | null; priceRub: number | null; stock: number; priceMode: string; returnRestricted: boolean };
-type Field = "name" | "phone" | "contactMethod" | "deliveryMethod" | "address" | "paymentMethod" | "comment" | "agreed" | "restrictedAgreed" | "items" | "submit";
+type Field = "name" | "phone" | "contactMethod" | "deliveryMethod" | "address" | "paymentMethod" | "comment" | "agreed" | "restrictedAgreed" | "items" | "human" | "submit";
 const money = formatRub;
 const itemWord = (count: number) => count % 10 === 1 && count % 100 !== 11 ? "товар" : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? "товара" : "товаров";
 
@@ -44,6 +45,8 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
   const [order, setOrder] = useState<OrderResult | null>(null);
   const account = initialAccount?.customer ?? null;
   const pendingRef = useRef(false);
+  // П18: проверка «не робот». Запрос конфигурации — сразу: на оформление приходят, чтобы отправить.
+  const human = useHumanCheck(true);
 
   // Детали, которых не было в куке корзины, дозапрашиваются по ID — только они, а не весь каталог.
   const missing = cart.loaded ? cart.items.map((item) => item.id).filter((id) => !catalog.some((product) => product.id === id)).join(",") : "";
@@ -90,6 +93,7 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
     if (selectedDelivery?.needsAddress && !address.trim()) next.address = "Укажите адрес доставки.";
     if (restricted && !restrictedAgreed) next.restrictedAgreed = "Подтвердите условие для агрегатов.";
     if (!count || invalidStock) next.items = "Товар недоступен или количество изменилось. Проверьте корзину.";
+    if (!human.ready) next.human = human.mode === "unavailable" ? "Проверка временно недоступна. Позвоните нам — оформим заказ по телефону." : "Подтвердите, что вы не робот.";
     setErrors(next);
     const first = (Object.keys(next) as Field[])[0];
     if (first) { focusError(first); return; }
@@ -98,9 +102,10 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
     try {
       let key = sessionStorage.getItem("naa:checkout:key");
       if (!key) { key = crypto.randomUUID(); sessionStorage.setItem("naa:checkout:key", key); }
-      const response = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, name, phone, contactMethod, deliveryMethod, address, paymentMethod, comment, agreed, restrictedAgreed, items: cart.items }) });
+      const response = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, name, phone, contactMethod, deliveryMethod, address, paymentMethod, comment, agreed, restrictedAgreed, items: cart.items, ...human.fields() }) });
       const result = await response.json();
       if (!response.ok) {
+        human.reset();
         const field = (result.field ?? "submit") as Field;
         setErrors({ [field]: result.message ?? "Не удалось отправить заказ." });
         focusError(field);
@@ -121,6 +126,8 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
   const submitButton = <div className="grid gap-2" data-submit-block>
     {restricted ? <label className="flex items-start gap-3 text-body" data-field="restrictedAgreed"><input checked={restrictedAgreed} className="mt-0.5 shrink-0" onChange={(event) => setRestrictedAgreed(event.target.checked)} type="checkbox" />Понимаю: агрегаты возврату не подлежат, подбор подтверждает специалист</label> : null}
     {restricted ? error("restrictedAgreed") : null}
+    <div data-field="human">{human.widget}</div>
+    {error("human")}
     <button className="h-control w-full rounded-ui bg-accent px-4 text-btn font-bold text-white disabled:opacity-50" disabled={pending || !settings || !catalog || !count} type="submit">{pending ? "Отправляем…" : "Подтвердить заказ"}</button>
     <p className="text-center text-meta text-ink-2" data-consent-line>Нажимая «Подтвердить заказ», вы соглашаетесь с <Link className="underline hover:text-accent" href="/returns">условиями</Link> и <Link className="underline hover:text-accent" href="/privacy">обработкой персональных данных</Link>.</p>
   </div>;

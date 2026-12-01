@@ -12,8 +12,12 @@ const aliases = [
 
 const partBrands = ["bosch", "trw", "mann", "mann-filter", "brembo", "lemforder", "febi", "mahle", "sachs", "hella", "varta", "mobil 1", "mercedes-benz"];
 
+/** П18: предел длины поискового запроса. Номер детали с маркой и моделью укладывается с запасом. */
+export const maxQueryLength = 100;
+
 export function normalizeQuery(value: string) {
-  return value
+  return String(value ?? "")
+    .slice(0, maxQueryLength * 2)
     .toLocaleLowerCase("ru-RU")
     .replace(/ё/g, "е")
     .replace(/[._-]+/g, " ")

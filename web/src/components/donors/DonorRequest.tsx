@@ -5,24 +5,27 @@ import { useState, type FormEvent } from "react";
 
 import { PhoneField } from "@/components/forms/PhoneField";
 import { ContactLine, FormError, SentNotice, firstMissing } from "@/components/forms/RequestParts";
+import { useHumanCheck } from "@/components/forms/HumanCheck";
 
 export function DonorRequest({ vehicle }: { vehicle: string }) {
   const [open, setOpen] = useState(false);
   const [submitted, setSubmitted] = useState<{ afterHours: boolean } | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const human = useHumanCheck(open);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
     const missing = firstMissing(event.currentTarget);
     if (missing) { setError(missing); return; }
+    if (!human.ready) { setError(human.mode === "unavailable" ? "Проверка временно недоступна. Позвоните или напишите в Viber." : "Подтвердите, что вы не робот."); return; }
     const form = new FormData(event.currentTarget);
     setSending(true); setError("");
     try {
-      const response = await fetch("/api/inquiries", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: form.get("phone"), part: form.get("part"), vehicle, source: "catalog" }) });
+      const response = await fetch("/api/inquiries", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: form.get("phone"), part: form.get("part"), vehicle, source: "catalog", ...human.fields() }) });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(data.message ?? "Не удалось отправить заявку."); return; }
+      if (!response.ok) { human.reset(); setError(data.message ?? "Не удалось отправить заявку."); return; }
       setSubmitted({ afterHours: Boolean(data.afterHours) });
     } catch { setError("Нет связи с сервером. Повторите попытку."); }
     finally { setSending(false); }
@@ -39,6 +42,7 @@ export function DonorRequest({ vehicle }: { vehicle: string }) {
           <div className="min-w-0"><PhoneField /></div>
           <input aria-label="Какая деталь нужна" className="h-control min-w-0 rounded-ui border border-line bg-white px-3 text-body text-ink outline-none focus:border-accent" data-error="Напишите, какая деталь нужна." name="part" placeholder="Какая деталь нужна" required />
           <button className="h-control rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:opacity-50" disabled={sending} type="submit">{sending ? "Отправляем…" : "Отправить заявку"}</button>
+          {human.widget ? <div className="md:col-span-3">{human.widget}</div> : null}
           <div className="md:col-span-3"><FormError message={error} /></div>
           <div className="md:col-span-3"><ContactLine /></div>
         </form>

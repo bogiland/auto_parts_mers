@@ -31,7 +31,7 @@ const slug = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 
 const client = new pg.Client({
   connectionString: url,
-  ssl: url.includes("localhost") || url.includes("127.0.0.1") ? undefined : { rejectUnauthorized: false },
+  ssl: url.includes("localhost") || url.includes("127.0.0.1") || url.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
 });
 await client.connect();
 

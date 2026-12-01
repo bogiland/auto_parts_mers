@@ -20,8 +20,15 @@ export function clientIp(request: Request): string {
 export function sameOriginRequest(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
-  try { return new URL(origin).origin === new URL(request.url).origin; }
-  catch { return false; }
+  let from: URL;
+  try { from = new URL(origin); } catch { return false; }
+  // П18: за HTTPS-прокси Node видит запрос как http://, а браузер присылает Origin https://.
+  // Сравниваем хост: Origin и Host браузер ставит сам, чужая страница их не подделает.
+  try { if (from.origin === new URL(request.url).origin) return true; } catch { /* дальше */ }
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (host && from.host === host && (from.protocol === "https:" || from.protocol === "http:")) return true;
+  const site = process.env.NEXT_PUBLIC_SITE_URL;
+  try { return Boolean(site) && from.origin === new URL(String(site)).origin; } catch { return false; }
 }
 
 export class BodyTooLarge extends Error {
@@ -149,4 +156,16 @@ export function bodyFailure(error: unknown): Response | null {
   if (error instanceof BodyTooLarge) return new Response(null, { status: 413 });
   if (error instanceof BodyUnreadable) return new Response(null, { status: 400 });
   return null;
+}
+
+/**
+ * П18. Адрес сайта для ссылок, которые уходят людям (чек, статус заказа, шаблоны сообщений).
+ * За прокси `request.url` — внутренний адрес контейнера, поэтому берём адрес из настроек.
+ */
+export function publicOrigin(request: Request): string {
+  const site = process.env.NEXT_PUBLIC_SITE_URL;
+  if (site) { try { return new URL(site).origin; } catch { /* ниже */ } }
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const proto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
+  return host ? `${proto}://${host}` : new URL(request.url).origin;
 }

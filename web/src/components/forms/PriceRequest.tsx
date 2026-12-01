@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { PhoneInput } from "@/components/forms/PhoneInput";
 import { ContactLine, FormError, SentNotice, firstMissing } from "@/components/forms/RequestParts";
+import { useHumanCheck } from "@/components/forms/HumanCheck";
 import type { Product } from "@/domain/catalog";
 import { storedCarLabel } from "@/lib/selected-car-shared";
 
@@ -27,6 +28,7 @@ export function PriceRequest({ product, className = "", label = "Узнать ц
   const [error, setError] = useState("");
   const [sent, setSent] = useState<{ afterHours: boolean } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const human = useHumanCheck(open);
 
   useEffect(() => {
     const element = dialog.current;
@@ -42,14 +44,15 @@ export function PriceRequest({ product, className = "", label = "Узнать ц
     if (!phoneValid) { setError("Проверьте номер телефона: например, +373 68 123 456."); return; }
     const missing = firstMissing(event.currentTarget);
     if (missing) { setError(missing); return; }
+    if (!human.ready) { setError(human.mode === "unavailable" ? "Проверка временно недоступна. Позвоните или напишите в Viber." : "Подтвердите, что вы не робот."); return; }
     setSending(true); setError("");
     try {
       const response = await fetch("/api/inquiries", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, productId: product.id, vehicle: car, source: "catalog" }),
+        body: JSON.stringify({ phone, productId: product.id, vehicle: car, source: "catalog", ...human.fields() }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(data.message ?? "Не удалось отправить заявку. Повторите попытку."); return; }
+      if (!response.ok) { human.reset(); setError(data.message ?? "Не удалось отправить заявку. Повторите попытку."); return; }
       setSent({ afterHours: Boolean(data.afterHours) });
     } catch { setError("Нет связи с сервером. Повторите попытку."); }
     finally { setSending(false); }
@@ -73,6 +76,7 @@ export function PriceRequest({ product, className = "", label = "Узнать ц
         {sent ? <SentNotice afterHours={sent.afterHours}><p className="mt-1 text-meta text-ink-2">Деталь и номер уже у оператора — пересказывать не придётся.</p></SentNotice> : <form className="grid gap-3" noValidate onSubmit={submit}>
           <label className="grid gap-1 text-body text-ink">Телефон<PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={showPhoneError} /></label>
           <label className="grid gap-1 text-body text-ink">Ваша машина<input className="h-control min-w-0 rounded-ui border border-line bg-white px-3 text-body text-ink outline-none focus:border-accent" maxLength={200} onChange={(event) => setCar(event.target.value)} placeholder="Марка, модель, год — если знаете" value={car} /></label>
+          {human.widget}
           <FormError message={error} />
           <button className="h-control rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:opacity-50" disabled={sending} type="submit">{sending ? "Отправляем…" : "Отправить заявку"}</button>
           <p className="text-meta text-ink-2">Совместимость оператор сверит по номеру детали. Писать можно в любое время, ответ — с 8:00 до 20:00.</p>

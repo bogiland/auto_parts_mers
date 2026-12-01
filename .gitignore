@@ -21,3 +21,10 @@ backups/
 web/private-uploads/
 /package-lock.json
 web/public/uploads/
+
+# П18: секреты и локальные бэкапы сервера
+deploy/.env
+deploy/.env.*
+!deploy/.env.example
+deploy/backups-local/
+deploy/.previous-tag

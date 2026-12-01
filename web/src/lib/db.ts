@@ -44,7 +44,7 @@ export function pool(): Pool {
       max: 10,
       idleTimeoutMillis: 30_000,
       // Supabase требует TLS, локальный контейнер — нет.
-      ssl: url.includes("localhost") || url.includes("127.0.0.1") ? undefined : { rejectUnauthorized: false },
+      ssl: url.includes("localhost") || url.includes("127.0.0.1") || url.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
     });
     if (perfEnabled) {
       globals.naaPool.on("connect", (client) => {
