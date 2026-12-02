@@ -2,14 +2,20 @@ import "server-only";
 
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
-import { ensureSeeded, getSettings } from "@/lib/checkout-db";
+import { getSettings } from "@/lib/checkout-db";
 import { inTx, many, one, run, tx } from "@/lib/db";
+
+/** Как часто обновлять отметку активности сессии. */
+const seenEveryMs = 5 * 60 * 1000;
+import { allow, windows } from "@/lib/rate-limit";
 
 export type Role = "owner" | "operator";
 export type Staff = { id: number; phone: string; role: Role; name: string };
 type Row = Record<string, unknown>;
 
 const idleMs = 2 * 60 * 60 * 1000;
+/** Бездействие владельца обрывает сессию быстрее: его доступом меняют права и выгружают заказы. */
+const ownerIdleMs = 30 * 60 * 1000;
 
 export function normalizePhone(value: string) { return value.replace(/[\s()\-]/g, ""); }
 
@@ -68,21 +74,21 @@ export async function audit(actor: Staff | null, action: string, details = "") {
     [actor?.id ?? null, actor?.name ?? "Система", action, details, new Date().toISOString()]);
 }
 
-export async function login(phoneInput: string, password: string): Promise<{ staff: Staff; token: string } | null> {
-  await ensureSeeded();
+/**
+ * Вход сотрудника.
+ *
+ * Пределы раздельные: по номеру и по адресу обращения. Прежний общий предел
+ * «30 попыток в минуту на всех» означал, что один бот, перебирающий пароли,
+ * выбирал его целиком — и операторы переставали входить до конца минуты.
+ * Теперь перебор упирается в свой адрес и в свой номер, а чужой вход не трогает.
+ */
+export async function login(phoneInput: string, password: string, ip = "local"): Promise<{ staff: Staff; token: string } | null> {
   const candidates = phoneVariants(phoneInput);
   const phone = candidates[0] ?? "";
   const now = Date.now();
 
-  const allowed = await tx(async (client) => {
-    await inTx.run(client, "DELETE FROM login_attempts WHERE at < $1", [now - 60_000]);
-    const mine = await inTx.one<{ count: string }>(client, "SELECT COUNT(*) AS count FROM login_attempts WHERE phone = $1", [phone]);
-    const all = await inTx.one<{ count: string }>(client, "SELECT COUNT(*) AS count FROM login_attempts");
-    if (Number(mine?.count ?? 0) >= 5 || Number(all?.count ?? 0) >= 30) return false;
-    await inTx.run(client, "INSERT INTO login_attempts (phone, at) VALUES ($1,$2)", [phone, now]);
-    return true;
-  });
-  if (!allowed) return null;
+  if (!(await allow("staff-login:ip", ip, windows.staffLoginIp, now))) return null;
+  if (!(await allow("staff-login:phone", phone, windows.staffLoginPhone, now))) return null;
 
   // У доступа, выданного покупателю, своего пароля нет: сверяем с паролем его кабинета,
   // чтобы человеку не приходилось помнить два разных.
@@ -115,11 +121,14 @@ export async function session(token: string | undefined): Promise<Staff | null> 
     [hash],
   );
   if (!row) return null;
-  if (now - Number(row.last_seen) >= idleMs) {
+  // Привилегированная сессия обрывается быстрее: доступом владельца меняют права и выгружают данные.
+  const limit = String(row.role) === "owner" ? ownerIdleMs : idleMs;
+  if (now - Number(row.last_seen) >= limit) {
     await run("UPDATE staff_sessions SET revoked = 1 WHERE token_hash = $1", [hash]);
     return null;
   }
-  await run("UPDATE staff_sessions SET last_seen = $1 WHERE token_hash = $2", [now, hash]);
+  // П10: отметка активности не чаще раза в 5 минут — раньше каждый запрос админки писал в базу.
+  if (now - Number(row.last_seen) >= seenEveryMs) await run("UPDATE staff_sessions SET last_seen = $1 WHERE token_hash = $2", [now, hash]);
   return toStaff(row);
 }
 
@@ -228,28 +237,41 @@ export async function listAudit() {
   return (await many("SELECT actor_name, action, details, at FROM staff_audit ORDER BY id DESC LIMIT 200"));
 }
 
+/** П11: счётчики бокового меню админки одной выборкой — вместо трёх списков по 200 строк на каждом разделе. */
+export async function adminCounts() {
+  const row = await one<{ orders: number; received: number; requests: number; new_requests: number; applications: number }>(`SELECT
+    (SELECT COUNT(*) FROM orders)::int AS orders,
+    (SELECT COUNT(*) FROM orders WHERE status = 'received')::int AS received,
+    (SELECT COUNT(*) FROM inquiries WHERE source = 'expert')::int AS requests,
+    (SELECT COUNT(*) FROM inquiries WHERE source = 'expert' AND status = 'new')::int AS new_requests,
+    (SELECT COUNT(*) FROM inquiries WHERE source = 'catalog')::int AS applications`);
+  return { orders: row?.orders ?? 0, received: row?.received ?? 0, requests: row?.requests ?? 0, newRequests: row?.new_requests ?? 0, applications: row?.applications ?? 0 };
+}
+
 export async function listOrders() {
   return (await many("SELECT id, token, status, delivery_title, total_mdl, created_at, phone, name FROM orders ORDER BY id DESC LIMIT 200"));
 }
 
-export async function createInquiry(phone: string, part: string, vehicle: string, source: "expert" | "catalog") {
-  await ensureSeeded();
+export type InquiryDetails = { productId?: string | null; oem?: string; donor?: string; query?: string; trafficSource?: import("@/lib/traffic-source").TrafficSource | null };
+
+export async function createInquiry(phone: string, part: string, vehicle: string, source: "expert" | "catalog" | "buyout" | "service", details: InquiryDetails = {}) {
   const now = new Date().toISOString();
-  const normalized = normalizePhone(phone);
+  // Номер хранится в одном виде, как его набрал бы оператор: +373…, без пробелов.
+  const normalized = toInternational(phone) || normalizePhone(phone);
   const recent = await one<{ count: string }>(
     "SELECT COUNT(*) AS count FROM inquiries WHERE phone = $1 AND created_at >= $2",
     [normalized, new Date(Date.now() - 60_000).toISOString()],
   );
   if (Number(recent?.count ?? 0) >= 5) throw new Error("Попробуйте отправить заявку позже.");
   const created = await one<{ id: number }>(
-    "INSERT INTO inquiries (phone, part, vehicle, source, created_at) VALUES ($1,$2,$3,$4,$5) RETURNING id",
-    [normalized, part.trim(), vehicle.trim(), source, now],
+    "INSERT INTO inquiries (phone, part, vehicle, source, created_at, product_id, oem, donor, search_query, traffic_source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING id",
+    [normalized, part.trim(), vehicle.trim(), source, now, details.productId ?? null, (details.oem ?? "").trim(), (details.donor ?? "").trim(), (details.query ?? "").trim(), details.trafficSource ? JSON.stringify(details.trafficSource) : null],
   );
   return Number(created?.id);
 }
 
 export async function listInquiries(source: "expert" | "catalog") {
-  return (await many("SELECT id, phone, part, vehicle, status, created_at FROM inquiries WHERE source = $1 ORDER BY id DESC LIMIT 200", [source]));
+  return (await many("SELECT id, phone, part, vehicle, status, created_at, product_id, oem, donor, search_query FROM inquiries WHERE source = $1 ORDER BY id DESC LIMIT 200", [source]));
 }
 
 export async function revealInquiryPhone(actor: Staff, id: number) {
@@ -305,7 +327,7 @@ export async function listCosts() {
 export async function setCost(actor: Staff, id: string, cost: number) {
   if (!Number.isSafeInteger(cost) || cost < 0) throw new Error("Неверная себестоимость.");
   if (!(await run("UPDATE catalog_products SET cost_mdl = $1 WHERE id = $2", [cost, id]))) throw new Error("Товар не найден.");
-  await audit(actor, "Правка себестоимости", `${id}: ${cost} L.`);
+  await audit(actor, "Правка себестоимости", `${id}: ${cost} руб.`);
 }
 
 export async function updateSettings(actor: Staff, input: Record<string, unknown>) {
@@ -313,7 +335,32 @@ export async function updateSettings(actor: Staff, input: Record<string, unknown
   const address = input.pickupAddress;
   const pickupHours = input.pickupHours;
   const operatorHours = input.operatorHours;
-  const rate = input.rubPerMdl === "" ? null : Number(input.rubPerMdl);
+  // Курсы: сколько рублей ПМР за 1 USD, EUR и MDL. Покупатель их не видит — USD и EUR нужны
+  // для ввода цены в админке, MDL — для румынской версии. Дата обновления ставится при изменении.
+  const currentRates = (current as { rates?: { usd?: number; eur?: number; mdl?: number; updatedAt?: string } }).rates ?? {};
+  const rateOf = (value: unknown, fallback: number | undefined) => {
+    if (value === undefined || value === "") return fallback;
+    const number = Number(String(value).replace(",", "."));
+    if (!Number.isFinite(number) || number <= 0 || number > 10_000) throw new Error("Проверьте курсы: положительное число, например 16,50.");
+    return Math.round(number * 10_000) / 10_000;
+  };
+  const rates = { usd: rateOf(input.rateUsd, currentRates.usd), eur: rateOf(input.rateEur, currentRates.eur), mdl: rateOf(input.rateMdl, currentRates.mdl) };
+  const ratesChanged = rates.usd !== currentRates.usd || rates.eur !== currentRates.eur || rates.mdl !== currentRates.mdl;
+  // Курс для цен деталей: по нему владелец потом покупает валюту обратно, обычно он выше общего.
+  // Пусто — берётся общий курс. Шаг округления цены вверх (10 руб.): никто не придёт с 421,47.
+  const currentRules = (current as { priceRules?: { usd?: number; eur?: number; mdl?: number; roundTo?: number } }).priceRules ?? {};
+  const clearable = (value: unknown, fallback: number | undefined) => (value === "" ? undefined : rateOf(value, fallback));
+  const roundTo = input.priceRoundTo === undefined || input.priceRoundTo === "" ? currentRules.roundTo ?? 10 : Number(input.priceRoundTo);
+  if (![1, 5, 10, 50, 100].includes(roundTo)) throw new Error("Округление цены: 1, 5, 10, 50 или 100 руб.");
+  // П17: пороги сигналов дашборда. Пусто — прежнее значение (по умолчанию 2 ч, 180, 60, 180, 30 дней).
+  const currentDashboard = (current as { dashboard?: Record<string, number> }).dashboard ?? {};
+  const limit = (key: string, fallback: number, max: number) => { const raw = input[`limit_${key}`]; if (raw === undefined || raw === "") return currentDashboard[key] ?? fallback; const n = Number(raw); if (!Number.isInteger(n) || n < 1 || n > max) throw new Error("Пороги сигналов — целые числа больше нуля."); return n; };
+  const dashboard = { replyHours: limit("replyHours", 2, 72), illiquidDays: limit("illiquidDays", 180, 3650), clientIdleDays: limit("clientIdleDays", 60, 3650), donorDays: limit("donorDays", 180, 3650), ratesDays: limit("ratesDays", 30, 365) };
+  const priceRules = { usd: clearable(input.priceRateUsd, currentRules.usd), eur: clearable(input.priceRateEur, currentRules.eur), mdl: clearable(input.priceRateMdl, currentRules.mdl), roundTo };
+  const rate = null;
+  // Срок возврата б/у детали в днях: на карточке «Возврат N дня». Пусто — оставить прежний.
+  const returnDays = input.returnDays === undefined || input.returnDays === "" ? current.returnDays : Number(input.returnDays);
+  if (!Number.isInteger(returnDays) || returnDays < 0 || returnDays > 60) throw new Error("Срок возврата — от 0 до 60 дней.");
   const phonePmr = input.phonePmr;
   const phoneMoldova = input.phoneMoldova;
   const viber = input.viberUrl;
@@ -331,11 +378,17 @@ export async function updateSettings(actor: Staff, input: Record<string, unknown
     invoiceTitle: line(input.receiptInvoiceTitle, current.receipt.invoiceTitle, 200),
     fiscalNumber: line(input.receiptFiscalNumber, current.receipt.fiscalNumber, 60),
   };
+  // П19: название сайта в заголовках страниц. Пусто — берётся домен из адреса сайта.
+  const siteName = typeof input.siteName === "string" ? input.siteName.trim().slice(0, 40) : (current as { siteName?: string }).siteName ?? "";
   const next = {
-    ...current, pickupAddress: address.trim(), pickupHours, operatorHours,
+    ...current, siteName, pickupAddress: address.trim(), pickupHours, operatorHours,
     operatorStartHour: Number(operatorHours.slice(0, 2)),
     operatorEndHour: Number(operatorHours.split("-")[1]?.slice(0, 2)),
     rubPerMdl: rate,
+    rates: { ...rates, updatedAt: ratesChanged ? new Date().toISOString() : currentRates.updatedAt ?? "" },
+    priceRules,
+    dashboard,
+    returnDays,
     phones: { pmr: normalizePhone(phonePmr), moldova: normalizePhone(phoneMoldova) },
     messengers: { viber, telegram }, socials, receipt,
   };
@@ -353,7 +406,7 @@ export async function setInventory(actor: Staff, id: string, price: number, stoc
     await run("UPDATE catalog_products SET category_id = $1 WHERE id = $2", [categoryId, id]);
     await audit(actor, "Смена категории детали", `${id}: ${before.category_id ?? "без категории"} → ${categoryId ?? "без категории"}`);
   }
-  if (Number(before.price_mdl) !== price) await audit(actor, "Правка цены", `${id}: ${before.price_mdl} → ${price} L.`);
+  if (Number(before.price_mdl) !== price) await audit(actor, "Правка цены", `${id}: ${before.price_mdl} → ${price} руб.`);
   if (Number(before.stock) !== stock) await audit(actor, "Правка остатка", `${id}: ${before.stock} → ${stock}`);
 }
 
@@ -390,3 +443,59 @@ export function maskPhone(phone: string) {
   const match = /^(\+373)(\d{2})\d+(\d{2})$/.exec(phone);
   return match ? `${match[1]} ${match[2]} ***${match[3]}` : phone.length > 5 ? `${phone.slice(0, 4)} ***${phone.slice(-2)}` : "***";
 }
+
+/* ---------- Повторный ввод пароля перед опасным действием ---------- */
+
+/**
+ * Смена ролей и выгрузка заказов с телефонами — действия, которые нельзя
+ * отменить одним щелчком. Живая кука для них больше не считается достаточной:
+ * у отошедшего от стола владельца ею воспользуется любой, кто сядет за его машину.
+ * Поэтому перед такими действиями пароль вводится заново, и отметка живёт недолго.
+ */
+export const confirmTtlMs = 5 * 60 * 1000;
+
+/** Проверяет пароль сотрудника. У доступа, выданного покупателю, пароль берётся из кабинета. */
+export async function checkOwnPassword(staff: Staff, password: string, ip = "local"): Promise<boolean> {
+  if (typeof password !== "string" || !password || password.length > 200) return false;
+  if (!(await allow("confirm:ip", ip, windows.confirmIp))) return false;
+  const row = await one(
+    `SELECT u.password_hash, c.password_hash AS customer_hash FROM staff_users u
+     LEFT JOIN customers c ON c.id = u.customer_id AND c.active = 1
+     WHERE u.id = $1 AND u.active = 1`,
+    [staff.id],
+  );
+  const stored = row?.customer_hash ?? row?.password_hash;
+  return verifyPassword(password, String(stored ?? dummyHash)) && Boolean(row);
+}
+
+/** Записывает подтверждение. Отметка одноразовая по сроку, не по числу действий. */
+export async function recordConfirmation(staff: Staff, scope: string) {
+  await run("DELETE FROM staff_confirmations WHERE user_id = $1 AND scope = $2", [staff.id, scope]);
+  await run("INSERT INTO staff_confirmations (user_id, scope, at) VALUES ($1,$2,$3)", [staff.id, scope, Date.now()]);
+  await audit(staff, "Подтверждение паролем", scope);
+}
+
+/**
+ * Проверяет подтверждение и тут же его тратит: одно подтверждение — одно действие.
+ * Окна в пять минут, в которое помещается сколько угодно смен ролей, быть не должно:
+ * отошедшему от стола владельцу хватит и одного случайного нажатия.
+ */
+export async function consumeConfirmation(staff: Staff, scope: string): Promise<boolean> {
+  const row = await one<{ at: string }>(
+    "DELETE FROM staff_confirmations WHERE user_id = $1 AND scope = $2 RETURNING at",
+    [staff.id, scope],
+  );
+  return Boolean(row) && Date.now() - Number(row?.at ?? 0) < confirmTtlMs;
+}
+
+/** Только проверка, без траты: нужна интерфейсу, чтобы заранее спросить пароль. */
+export async function hasConfirmation(staff: Staff, scope: string): Promise<boolean> {
+  const row = await one<{ at: string }>(
+    "SELECT at FROM staff_confirmations WHERE user_id = $1 AND scope = $2 ORDER BY at DESC LIMIT 1",
+    [staff.id, scope],
+  );
+  return Boolean(row) && Date.now() - Number(row?.at ?? 0) < confirmTtlMs;
+}
+
+/** Действия, перед которыми пароль вводится заново. */
+export const confirmedActions = new Set(["role", "add-user", "delete-user", "grant-staff", "export"]);

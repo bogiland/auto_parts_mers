@@ -3,42 +3,33 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import settingsDefaults from "../../config/checkout-settings.json";
-import { homepageSeed } from "@/data/homepage.seed";
-import { inTx, many, one, run, tx } from "@/lib/db";
+import { messenger, storeHours } from "@/lib/store-info";
+import { inTx, many, one, txBound } from "@/lib/db";
 import { clientDiscount, discountedPrice } from "@/lib/client-pricing";
+import { shared } from "@/lib/shared-cache";
 
 type Settings = Omit<typeof settingsDefaults, "rubPerMdl"> & { rubPerMdl: number | null };
 export type CheckoutSettings = Settings;
 export type OrderLine = { id: string; name: string; quantity: number; unitPriceMdl: number; unitPriceRub: number | null };
-export type OrderResult = { number: number; token: string; items: OrderLine[]; totalMdl: number; totalRub: number | null; deliveryTitle: string; paymentTitle: string; operatorMessage: string; viberUrl: string | null; telegramUrl: string | null; status: string };
+export type OrderResult = { number: number; token: string; items: OrderLine[]; totalMdl: number; totalRub: number | null; deliveryTitle: string; paymentTitle: string; operatorMessage: string; viberUrl: string | null; telegramUrl: string | null; status: string;
+  /** П8: самовывоз или доставка, адрес склада и телефон — для экрана «Заказ получен» и статуса. */
+  pickup: boolean; pickupAddress: string; phone: string };
+/** Кто оформляет заказ: вошедший покупатель или гостевая сессия браузера.
+ *  Ключ идемпотентности действует только внутри своей области. */
+export type OrderOwner = { customerId: number | null; guestId: string; trafficSource?: import("@/lib/traffic-source").TrafficSource | null };
+export function ownerScope(owner: OrderOwner) { return owner.customerId ? `c:${owner.customerId}` : `g:${owner.guestId}`; }
+
 export type OrderInput = { key: string; name: string; phone: string; contactMethod: string; deliveryMethod: string; address: string; paymentMethod: string; comment: string; agreed: boolean; restrictedAgreed: boolean; items: { id: string; quantity: number }[] };
 
-// Таблицы создаёт db/schema.sql (npm run db:migrate). Здесь остаётся только наполнение
-// значениями по умолчанию: настройки магазина и демонстрационные товары.
-// Выполняется один раз на процесс и ничего не перезаписывает.
-let seeding: Promise<void> | undefined;
+// Таблицы создаёт db/schema.sql (npm run db:migrate), начальное наполнение — npm run seed:site (П10).
+// Раньше сайт сам вставлял настройки и стартовые товары при первом чтении в каждом процессе.
 
-async function seed() {
-  await run("INSERT INTO settings (id, value) VALUES (1, $1) ON CONFLICT (id) DO NOTHING", [JSON.stringify(settingsDefaults)]);
-  for (const product of [...homepageSeed.popularProducts, ...homepageSeed.recommendedProducts]) {
-    await run(
-      `INSERT INTO catalog_products (id, name, price_mdl, price_rub, stock, price_mode, return_restricted)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
-      [product.id, product.name, product.priceMdl, product.priceRub ?? null, product.stock ?? 1, product.priceMode, product.returnRestricted ? 1 : 0],
-    );
-  }
-}
-
-export async function ensureSeeded() {
-  seeding ??= seed().catch((error) => {
-    seeding = undefined;
-    throw error;
-  });
-  return seeding;
-}
-
+/** Настройки магазина. Читаются из базы один раз на версию витрины (П10), а не на каждую деталь. */
 export async function getSettings(): Promise<CheckoutSettings> {
-  await ensureSeeded();
+  return shared("settings", loadSettings);
+}
+
+async function loadSettings(): Promise<CheckoutSettings> {
   const row = await one<{ value: string }>("SELECT value FROM settings WHERE id = 1");
   // A damaged settings row must not turn the whole storefront into a 500 page.
   // Defaults keep checkout readable; the owner can then re-save settings in admin.
@@ -56,20 +47,20 @@ export async function getSettings(): Promise<CheckoutSettings> {
   } as CheckoutSettings;
   return {
     ...settings,
-    deliveryMethods: settings.deliveryMethods.map((method) => (method.id === "pickup" ? { ...method, description: `${settings.pickupAddress}, ${settings.pickupHours}` } : method)),
+    deliveryMethods: settingsDefaults.deliveryMethods.map((method) => (method.id === "pickup" ? { ...method, description: `${settings.pickupAddress} · склад ${storeHours.warehouse}` } : method)),
   };
 }
 
 export async function getCheckoutCatalog(options: { ids?: string[]; rate?: number | null } = {}) {
   if (options.ids?.length === 0) return [];
-  const rate = options.rate === undefined ? (await getSettings()).rubPerMdl : options.rate;
   const sql = "SELECT id, name, price_mdl, price_rub, stock, price_mode, return_restricted, product_type FROM catalog_products";
   const rows = options.ids ? await many(sql + " WHERE id = ANY($1::text[])", [options.ids]) : await many(sql);
   return rows.map((row) => ({
     id: String(row.id),
     name: String(row.name),
     priceMdl: row.price_mdl === null ? null : Number(row.price_mdl),
-    priceRub: row.price_rub !== null ? Number(row.price_rub) : rate !== null && rate > 0 && row.price_mdl !== null ? Math.round(Number(row.price_mdl) * rate) : null,
+    // Цена уже в рублях ПМР (П8): отдельный пересчёт не нужен.
+    priceRub: null,
     stock: Number(row.stock),
     priceMode: String(row.price_mode),
     returnRestricted: Boolean(Number(row.return_restricted)),
@@ -99,8 +90,7 @@ function messengerUrl(base: string, number: number) {
 function contactUrl(settings: Settings, service: "viber" | "telegram", orderNumber: number) {
   const configured = settings.messengers[service];
   if (configured) return messengerUrl(configured, orderNumber);
-  const phone = settings.phones.pmr.replace(/\D/g, "");
-  if (!phone) return null;
+  const phone = messenger.phone.replace(/\D/g, "");
   const text = `Заказ №${orderNumber}`;
   if (service === "telegram") return `https://t.me/+${phone}?text=${encodeURIComponent(text)}`;
   return `viber://chat?number=${encodeURIComponent(`+${phone}`)}`;
@@ -124,18 +114,21 @@ async function buildOrder(row: Record<string, unknown> | null, settings: Setting
     token: String(row.token),
     items,
     totalMdl: Number(row.total_mdl),
-    totalRub: row.total_rub === null ? null : Number(row.total_rub),
+    // Цены и суммы уже в рублях ПМР — старая «вторая валюта» не показывается.
+    totalRub: null,
     deliveryTitle: String(row.delivery_title),
     paymentTitle: String(row.payment_title),
     operatorMessage: message(settings, String(row.created_at)),
     viberUrl: contactUrl(settings, "viber", number),
     telegramUrl: contactUrl(settings, "telegram", number),
     status: String(row.status),
+    pickup: String(row.delivery_method ?? "") === "pickup" || String(row.delivery_title).toLowerCase().includes("самовывоз"),
+    pickupAddress: settings.pickupAddress,
+    phone: settings.phones.pmr || settings.phones.moldova,
   };
 }
 
 export async function getOrderByToken(token: string): Promise<OrderResult | null> {
-  await ensureSeeded();
   const row = await one("SELECT * FROM orders WHERE token = $1", [token]);
   return (await buildOrder(row, await getSettings()));
 }
@@ -144,13 +137,17 @@ export class OrderError extends Error {
   constructor(public status: number, public field: string, message: string) { super(message); }
 }
 
-export async function createOrder(input: OrderInput): Promise<OrderResult> {
-  await ensureSeeded();
+export async function createOrder(input: OrderInput, owner: OrderOwner): Promise<OrderResult> {
   const settings = await getSettings();
-  return (await tx(async (client) => {
+  const scope = ownerScope(owner);
+  return (await txBound(async (client) => {
     // Повторная отправка той же формы возвращает прежний заказ, а не создаёт второй.
+    // Но только своей сессии: по чужому ключу заказ и его токен не выдаются.
     const previous = await inTx.one(client, "SELECT * FROM orders WHERE idempotency_key = $1", [input.key]);
-    if (previous) return (await buildOrder(previous, settings, client))!;
+    if (previous) {
+      if (previous.owner_scope !== scope) throw new OrderError(409, "items", "Обновите страницу и оформите заказ заново.");
+      return (await buildOrder(previous, settings, client))!;
+    }
 
     const delivery = settings.deliveryMethods.find((option) => option.id === input.deliveryMethod);
     const payment = settings.paymentMethods.find((option) => option.id === input.paymentMethod);
@@ -190,12 +187,22 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
     const now = new Date().toISOString();
     const created = await inTx.one<{ id: number }>(client,
       `INSERT INTO orders (idempotency_key, token, name, phone, contact_method, delivery_method, delivery_title,
-         address, payment_method, payment_title, comment, total_mdl, total_rub, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+         address, payment_method, payment_title, comment, total_mdl, total_rub, created_at, owner_scope, customer_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+       ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
       [input.key, token, input.name.trim(), input.phone, input.contactMethod, delivery.id, delivery.title,
-        delivery.needsAddress ? input.address.trim() : "", payment.id, payment.title, input.comment.trim(), totalMdl, totalRub, now],
+        delivery.needsAddress ? input.address.trim() : "", payment.id, payment.title, input.comment.trim(), totalMdl, totalRub, now,
+          scope, owner.customerId],
     );
+    // Два одновременных повтора с одним ключом: вставка удалась ровно одной из них,
+    // вторая дожидается и забирает уже созданный заказ. Дубля не возникает.
+    if (!created) {
+      const winner = await inTx.one(client, "SELECT * FROM orders WHERE idempotency_key = $1", [input.key]);
+      if (!winner || winner.owner_scope !== scope) throw new OrderError(409, "items", "Обновите страницу и оформите заказ заново.");
+      return (await buildOrder(winner, settings, client))!;
+    }
     const orderId = Number(created?.id);
+      if (owner.trafficSource) await inTx.run(client, "UPDATE orders SET traffic_source=$1::jsonb WHERE id=$2", [JSON.stringify(owner.trafficSource), orderId]);
     for (const line of lines) {
       await inTx.run(client,
         "INSERT INTO order_items (order_id, product_id, name, quantity, unit_price_mdl, unit_price_rub, unit_cost_mdl) VALUES ($1,$2,$3,$4,$5,$6,$7)",
@@ -211,4 +218,18 @@ export async function createOrder(input: OrderInput): Promise<OrderResult> {
     const row = await inTx.one(client, "SELECT * FROM orders WHERE id = $1", [orderId]);
     return (await buildOrder(row, settings, client))!;
   }));
+}
+
+/**
+ * Есть ли уже заказ по этому ключу у этого же покупателя.
+ *
+ * Нужна маршруту оформления: повтор после обрыва связи не должен упираться
+ * в предел на число заказов. Человек, у которого трижды оборвался интернет,
+ * шлёт ту же форму с тем же ключом — это одна попытка, а не три, и отказ
+ * «слишком много запросов» лишил бы его собственного заказа.
+ */
+export async function orderExistsForOwner(key: string, owner: OrderOwner): Promise<boolean> {
+  if (typeof key !== "string" || !key) return false;
+  const row = await one<{ owner_scope: string | null }>("SELECT owner_scope FROM orders WHERE idempotency_key = $1", [key]);
+  return Boolean(row) && row?.owner_scope === ownerScope(owner);
 }

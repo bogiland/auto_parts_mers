@@ -29,13 +29,16 @@ if (!url) {
 const schema = readFileSync(path.join("db", "schema.sql"), "utf8");
 const client = new pg.Client({
   connectionString: url,
-  ssl: url.includes("localhost") || url.includes("127.0.0.1") ? undefined : { rejectUnauthorized: false },
+  ssl: url.includes("localhost") || url.includes("127.0.0.1") || url.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
 });
 
 await client.connect();
 try {
   await client.query(schema);
   await client.query(readFileSync(path.join("db", "operations.sql"), "utf8"));
+  // П19: адреса деталей из названия и OEM; старые — в историю для 301.
+  const { reslugProducts } = await import("./seo-slugs.mjs");
+  await reslugProducts(client);
   const { rows } = await client.query(
     "SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name",
   );

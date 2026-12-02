@@ -1,7 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useContext, useMemo, useSyncExternalStore } from "react";
 import type { Product } from "@/domain/catalog";
+import { StoreSeedContext } from "@/components/layout/StoreSeed";
+import { cartCookie, serializeCart, writeCookie } from "@/lib/store-cookies";
 
 export type CartItem = { id: string; quantity: number };
 type CartSnapshot = { loaded: boolean; items: CartItem[]; error: boolean };
@@ -33,7 +35,10 @@ function read(): CartSnapshot {
 function initialize() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;
-  publish(read());
+  const snapshot = read();
+  // Корзина, собранная до П10, ещё не продублирована в куку — копируем один раз.
+  writeCookie(cartCookie, serializeCart(snapshot.items));
+  publish(snapshot);
   window.addEventListener("storage", (event) => {
     if (event.key === key || event.key === null) publish(read());
   });
@@ -46,12 +51,16 @@ function subscribe(listener: () => void) {
 }
 
 export function useCart() {
-  return useSyncExternalStore(subscribe, () => current, () => empty);
+  // Серверный снимок — корзина из куки (П10): сервер сразу рисует количество и итог, без мигания.
+  const seed = useContext(StoreSeedContext);
+  const server = useMemo<CartSnapshot>(() => (seed ? { loaded: true, items: seed.cart, error: false } : empty), [seed]);
+  return useSyncExternalStore(subscribe, () => current, () => server);
 }
 
 function save(items: CartItem[]) {
   try {
     localStorage.setItem(key, JSON.stringify(items));
+    writeCookie(cartCookie, serializeCart(items));
     publish({ loaded: true, items, error: false });
   } catch {
     publish({ ...current, error: true });

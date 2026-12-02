@@ -1,11 +1,13 @@
 import "server-only";
+import { notDemo } from "@/lib/demo";
 
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ensureSeeded } from "@/lib/checkout-db";
+import { encodeImage } from "@/lib/images";
 import { audit, type Staff } from "@/lib/staff-db";
 import { inTx, many, one, run, tx } from "@/lib/db";
+import { shared } from "@/lib/shared-cache";
 
 type Row = Record<string, unknown>;
 
@@ -21,24 +23,27 @@ function text(value: unknown, limit: number, field: string, required = false) {
 }
 const flag = (value: unknown) => (value === true || value === 1 || value === "on" || value === "1" ? 1 : 0);
 
-export function slugify(value: string) {
-  const map: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "c", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya", ă: "a", â: "a", î: "i", ș: "s", ț: "t" };
-  return value.toLowerCase().split("").map((letter) => map[letter] ?? letter).join("").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
-}
+/** П19: общий транслит — в lib/slug.ts (снимает и диакритику: Citroën → citroen). */
+import { slugify } from "@/lib/slug";
+export { slugify };
 
 /* ---------- Категории ---------- */
 
-export type CategoryNode = { id: string; parentId: string | null; slug: string; nameRu: string; nameRo: string; image: string; intro: string; seoTitle: string; seoDescription: string; visible: boolean; depth: number; parts: number; inStock: number; children: CategoryNode[] };
+export type CategoryNode = { seoText?: string; id: string; parentId: string | null; slug: string; nameRu: string; nameRo: string; image: string; intro: string; seoTitle: string; seoDescription: string; visible: boolean; depth: number; parts: number; inStock: number; children: CategoryNode[] };
 
 async function partCounts() {
   const counts = new Map<string, { parts: number; inStock: number }>();
-  const rows = await many("SELECT category_id, COUNT(*) AS parts, SUM(CASE WHEN stock > 0 THEN 1 ELSE 0 END) AS in_stock FROM catalog_products WHERE category_id IS NOT NULL GROUP BY category_id");
+  const rows = await many(`SELECT category_id, COUNT(*) AS parts, SUM(CASE WHEN stock > 0 THEN 1 ELSE 0 END) AS in_stock FROM catalog_products WHERE category_id IS NOT NULL AND hidden = 0 AND sku IS NOT NULL AND ${notDemo()} GROUP BY category_id`);
   for (const row of rows) counts.set(String(row.category_id), { parts: Number(row.parts), inStock: Number(row.in_stock ?? 0) });
   return counts;
 }
 
+/** Дерево категорий со счётчиками деталей — общее для витрины и админки, кэш по версии витрины (П10). */
 export async function categoryTree(): Promise<CategoryNode[]> {
-  await ensureSeeded();
+  return shared("categoryTree", loadCategoryTree);
+}
+
+async function loadCategoryTree(): Promise<CategoryNode[]> {
   const rows = await many("SELECT * FROM ref_categories ORDER BY sort_order, name_ru");
   const counts = await partCounts();
   const build = (parentId: string | null, depth: number): CategoryNode[] =>
@@ -48,7 +53,7 @@ export async function categoryTree(): Promise<CategoryNode[]> {
       const own = counts.get(id) ?? { parts: 0, inStock: 0 };
       return {
         id, parentId, slug: String(row.slug), nameRu: String(row.name_ru), nameRo: String(row.name_ro),
-        image: String(row.image), intro: String(row.intro), seoTitle: String(row.seo_title),
+        seoText: String(row.seo_text ?? ""), image: String(row.image), intro: String(row.intro), seoTitle: String(row.seo_title),
         seoDescription: String(row.seo_description), visible: Number(row.visible) === 1, depth,
         parts: own.parts + children.reduce((sum, child) => sum + child.parts, 0),
         inStock: own.inStock + children.reduce((sum, child) => sum + child.inStock, 0),
@@ -83,13 +88,14 @@ async function subtreeHeight(id: string): Promise<number> {
 }
 
 export async function saveCategory(actor: Staff, input: Record<string, unknown>) {
+  text(input.seoText, 6000, "SEO text");
   const id = typeof input.id === "string" && input.id ? input.id : null;
   const nameRu = text(input.nameRu, 120, "Название RU", true);
   const nameRo = text(input.nameRo, 120, "Название RO");
   const intro = text(input.intro, 600, "Текст для страницы");
   const seoTitle = text(input.seoTitle, 160, "Заголовок для поиска");
   const seoDescription = text(input.seoDescription, 320, "Описание для поиска");
-  const image = typeof input.image === "string" ? saveImage(input.image) : "";
+  const image = typeof input.image === "string" ? await saveImage(input.image) : "";
   // Галочки нет в запросе — значит её никто не снимал: новая категория показывается на сайте сразу.
   const visible = input.visible === undefined ? 1 : flag(input.visible);
   const parentId = typeof input.parentId === "string" && input.parentId ? input.parentId : null;
@@ -110,6 +116,7 @@ export async function saveCategory(actor: Staff, input: Record<string, unknown>)
       [created, parentId, slug, nameRu, nameRo, image, intro, seoTitle, seoDescription, visible, Number(next?.next ?? 1), now()],
     );
     await audit(actor, "Категория создана", `${created}: ${nameRu} (/${slug})`);
+    await saveSeoText("ref_categories", created, input);
     return created;
   }
 
@@ -127,7 +134,8 @@ export async function saveCategory(actor: Staff, input: Record<string, unknown>)
     await audit(actor, "Адрес категории изменён", `${id}: /${before.slug} → /${slug}, поставлена переадресация`);
   }
   await audit(actor, "Категория изменена", `${id}: ${nameRu}`);
-  return id;
+  await saveSeoText("ref_categories", id, input);
+    return id;
 }
 
 export async function moveCategory(actor: Staff, id: string, parentId: string | null, index: number) {
@@ -174,10 +182,14 @@ export async function deleteCategory(actor: Staff, id: string, moveTo: string | 
 
 /* ---------- Типы деталей ---------- */
 
-export type PartType = { id: string; nameRu: string; nameRo: string; categoryId: string | null; hasSide: boolean; hasPosition: boolean; assembly: boolean; assemblyIncludes: string; returnRestricted: boolean };
+import type { Gender } from "@/lib/part-naming";
+export type PartType = { id: string; nameRu: string; nameRo: string; categoryId: string | null; hasSide: boolean; hasPosition: boolean; assembly: boolean; assemblyIncludes: string; returnRestricted: boolean;
+  /** Расходник: новая такая деталь возврату не подлежит (П6). */
+  consumable: boolean;
+  /** П15: род для названия («Зеркало левое»). null — угадывается по названию. */
+  gender: Gender | null };
 
 export async function listPartTypes(): Promise<PartType[]> {
-  await ensureSeeded();
   const rows = await many("SELECT * FROM ref_part_types ORDER BY sort_order, name_ru");
   return rows.map((row) => ({
     id: String(row.id), nameRu: String(row.name_ru), nameRo: String(row.name_ro),
@@ -185,6 +197,8 @@ export async function listPartTypes(): Promise<PartType[]> {
     hasSide: Number(row.has_side) === 1, hasPosition: Number(row.has_position) === 1,
     assembly: Number(row.assembly) === 1, assemblyIncludes: String(row.assembly_includes),
     returnRestricted: Number(row.return_restricted) === 1,
+    consumable: Number(row.consumable ?? 0) === 1,
+    gender: (["m", "f", "n", "pl"].includes(String(row.gender)) ? row.gender : null) as Gender | null,
   }));
 }
 
@@ -195,11 +209,12 @@ export async function savePartType(actor: Staff, input: Record<string, unknown>)
   const includes = text(input.assemblyIncludes, 300, "Что входит в сборку");
   const categoryId = typeof input.categoryId === "string" && input.categoryId ? input.categoryId : null;
   if (categoryId && !(await one("SELECT id FROM ref_categories WHERE id = $1", [categoryId]))) throw new Error("Категория по умолчанию не найдена.");
-  const fields = [nameRu, nameRo, categoryId, flag(input.hasSide), flag(input.hasPosition), flag(input.assembly), includes, flag(input.returnRestricted)];
+  const gender = ["m", "f", "n", "pl"].includes(String(input.gender)) ? String(input.gender) : null;
+  const fields = [nameRu, nameRo, categoryId, flag(input.hasSide), flag(input.hasPosition), flag(input.assembly), includes, flag(input.returnRestricted), flag(input.consumable), gender];
   if (id) {
     if (!(await one("SELECT id FROM ref_part_types WHERE id = $1", [id]))) throw new Error("Тип детали не найден.");
     await run(
-      "UPDATE ref_part_types SET name_ru=$1, name_ro=$2, category_id=$3, has_side=$4, has_position=$5, assembly=$6, assembly_includes=$7, return_restricted=$8 WHERE id=$9",
+      "UPDATE ref_part_types SET name_ru=$1, name_ro=$2, category_id=$3, has_side=$4, has_position=$5, assembly=$6, assembly_includes=$7, return_restricted=$8, consumable=$9, gender=$10 WHERE id=$11",
       [...fields, id],
     );
     await audit(actor, "Тип детали изменён", `${id}: ${nameRu}`);
@@ -209,8 +224,8 @@ export async function savePartType(actor: Staff, input: Record<string, unknown>)
   const created = newId("type");
   const next = await one<{ next: string }>("SELECT COALESCE(MAX(sort_order),0)+1 AS next FROM ref_part_types");
   await run(
-    `INSERT INTO ref_part_types (id,name_ru,name_ro,category_id,has_side,has_position,assembly,assembly_includes,return_restricted,sort_order,created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    `INSERT INTO ref_part_types (id,name_ru,name_ro,category_id,has_side,has_position,assembly,assembly_includes,return_restricted,consumable,gender,sort_order,created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
     [created, ...fields, Number(next?.next ?? 1), now()],
   );
   await audit(actor, "Тип детали создан", `${created}: ${nameRu}`);
@@ -227,27 +242,16 @@ export async function deletePartType(actor: Staff, id: string) {
   await audit(actor, "Тип детали удалён", `${id}: ${row.name_ru}`);
 }
 
-export function partName(type: PartType, side: string, position: string) {
-  const sideLabel = type.hasSide ? ({ left: "левая", right: "правая" } as Record<string, string>)[side] ?? "" : "";
-  const positionLabel = type.hasPosition ? ({ front: "передняя", rear: "задняя" } as Record<string, string>)[position] ?? "" : "";
-  return [type.nameRu, sideLabel, positionLabel].filter(Boolean).join(" ");
-}
-
-export function partNameRo(type: PartType, side: string, position: string) {
-  if (!type.nameRo) return "";
-  const sideLabel = type.hasSide ? ({ left: "stânga", right: "dreapta" } as Record<string, string>)[side] ?? "" : "";
-  const positionLabel = type.hasPosition ? ({ front: "față", rear: "spate" } as Record<string, string>)[position] ?? "" : "";
-  return [type.nameRo, sideLabel, positionLabel].filter(Boolean).join(" ");
-}
+// П15: название с родом («Зеркало левое») — общий расчёт для сервера и формы.
+export { partName, partNameRo } from "@/lib/part-naming";
 
 /* ---------- Марки, модели, поколения ---------- */
 
-export type Generation = { id: string; name: string; yearFrom: number | null; yearTo: number | null; engines: string; parts: number };
+export type Generation = { seoText?: string; id: string; name: string; yearFrom: number | null; yearTo: number | null; engines: string; parts: number };
 export type VehicleModel = { id: string; name: string; parts: number; generations: Generation[] };
 export type VehicleMake = { id: string; name: string; logo: string; parts: number; models: VehicleModel[] };
 
 export async function vehicleTree(): Promise<VehicleMake[]> {
-  await ensureSeeded();
   const perModel = new Map<string, number>();
   for (const row of await many("SELECT model_id, COUNT(*) AS count FROM catalog_products WHERE model_id IS NOT NULL GROUP BY model_id")) {
     perModel.set(String(row.model_id), Number(row.count));
@@ -262,7 +266,7 @@ export async function vehicleTree(): Promise<VehicleMake[]> {
         id: String(generation.id), name: String(generation.name),
         yearFrom: generation.year_from === null ? null : Number(generation.year_from),
         yearTo: generation.year_to === null ? null : Number(generation.year_to),
-        engines: String(generation.engines), parts: 0,
+        seoText: String(generation.seo_text ?? ""), engines: String(generation.engines), parts: 0,
       })),
     }));
     return { id: String(make.id), name: String(make.name), logo: String(make.logo), parts: makeModels.reduce((sum, model) => sum + model.parts, 0), models: makeModels };
@@ -272,7 +276,7 @@ export async function vehicleTree(): Promise<VehicleMake[]> {
 export async function saveMake(actor: Staff, input: Record<string, unknown>) {
   const id = typeof input.id === "string" && input.id ? input.id : null;
   const name = text(input.name, 60, "Марка", true);
-  const logo = typeof input.logo === "string" ? saveImage(input.logo) : "";
+  const logo = typeof input.logo === "string" ? await saveImage(input.logo) : "";
   if (id) {
     const existing = await one("SELECT logo FROM ref_makes WHERE id = $1", [id]);
     if (!existing) throw new Error("Марка не найдена.");
@@ -308,6 +312,7 @@ export async function saveModel(actor: Staff, input: Record<string, unknown>) {
 }
 
 export async function saveGeneration(actor: Staff, input: Record<string, unknown>) {
+  text(input.seoText, 6000, "SEO text");
   const id = typeof input.id === "string" && input.id ? input.id : null;
   const name = text(input.name, 60, "Поколение", true);
   const engines = text(input.engines, 200, "Двигатели");
@@ -324,6 +329,7 @@ export async function saveGeneration(actor: Staff, input: Record<string, unknown
     if (!(await one("SELECT id FROM ref_generations WHERE id = $1", [id]))) throw new Error("Поколение не найдено.");
     await run("UPDATE ref_generations SET name=$1, year_from=$2, year_to=$3, engines=$4 WHERE id=$5", [name, yearFrom, yearTo, engines, id]);
     await audit(actor, "Поколение изменено", `${id}: ${name}`);
+    await saveSeoText("ref_generations", id, input);
     return id;
   }
   const modelId = typeof input.modelId === "string" ? input.modelId : "";
@@ -335,7 +341,8 @@ export async function saveGeneration(actor: Staff, input: Record<string, unknown
     [created, modelId, name, yearFrom, yearTo, engines, Number(next?.next ?? 1), now()],
   );
   await audit(actor, "Поколение создано", `${created}: ${name}`);
-  return created;
+  await saveSeoText("ref_generations", created, input);
+    return created;
 }
 
 export async function deleteVehicle(actor: Staff, level: "make" | "model" | "generation", id: string) {
@@ -357,24 +364,25 @@ export async function deleteVehicle(actor: Staff, level: "make" | "model" | "gen
 
 /* ---------- Бренды новых запчастей ---------- */
 
-export type PartBrand = { id: string; name: string; logo: string; description: string };
+export type PartBrand = { seoText?: string; id: string; name: string; logo: string; description: string };
 
 export async function listBrands(): Promise<PartBrand[]> {
-  await ensureSeeded();
   const rows = await many("SELECT * FROM ref_brands ORDER BY sort_order, name");
-  return rows.map((row) => ({ id: String(row.id), name: String(row.name), logo: String(row.logo), description: String(row.description) }));
+  return rows.map((row) => ({ id: String(row.id), name: String(row.name), logo: String(row.logo), description: String(row.description), seoText: String(row.seo_text ?? "") }));
 }
 
 export async function saveBrand(actor: Staff, input: Record<string, unknown>) {
+  text(input.seoText, 6000, "SEO text");
   const id = typeof input.id === "string" && input.id ? input.id : null;
   const name = text(input.name, 60, "Название бренда", true);
   const description = text(input.description, 300, "Описание");
-  const logo = typeof input.logo === "string" ? saveImage(input.logo) : "";
+  const logo = typeof input.logo === "string" ? await saveImage(input.logo) : "";
   if (id) {
     const existing = await one("SELECT logo FROM ref_brands WHERE id = $1", [id]);
     if (!existing) throw new Error("Бренд не найден.");
     await run("UPDATE ref_brands SET name=$1, logo=$2, description=$3 WHERE id=$4", [name, logo || String(existing.logo ?? ""), description, id]);
     await audit(actor, "Бренд изменён", `${id}: ${name}`);
+    await saveSeoText("ref_brands", id, input);
     return id;
   }
   if (await one("SELECT id FROM ref_brands WHERE lower(name) = lower($1)", [name])) throw new Error(`Бренд «${name}» уже есть.`);
@@ -382,7 +390,8 @@ export async function saveBrand(actor: Staff, input: Record<string, unknown>) {
   const next = await one<{ next: string }>("SELECT COALESCE(MAX(sort_order),0)+1 AS next FROM ref_brands");
   await run("INSERT INTO ref_brands (id,name,logo,description,sort_order,created_at) VALUES ($1,$2,$3,$4,$5,$6)", [created, name, logo, description, Number(next?.next ?? 1), now()]);
   await audit(actor, "Бренд создан", `${created}: ${name}`);
-  return created;
+  await saveSeoText("ref_brands", created, input);
+    return created;
 }
 
 export async function deleteBrand(actor: Staff, id: string) {
@@ -394,47 +403,63 @@ export async function deleteBrand(actor: Staff, id: string) {
 
 /* ---------- Файлы изображений ---------- */
 
-export function saveImage(value: string, maxBytes = 600_000): string {
+/**
+ * Картинка полностью разбирается и записывается заново в WebP (см. `lib/images`):
+ * переименованный исполняемый файл не разберётся, огромный холст отклоняется
+ * по числу точек, EXIF с координатами съёмки в новый файл не переносится.
+ */
+export async function saveImage(value: string, maxBytes = 600_000): Promise<string> {
   if (!value) return "";
   if (value.startsWith("/uploads/")) return value;
-  const match = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(value);
-  if (!match) throw new Error("Неверный формат картинки.");
-  const bytes = Buffer.from(match[2], "base64");
-  if (bytes.length < 12) throw new Error("Файл картинки повреждён.");
-  if (bytes.length > maxBytes) throw new Error(`Картинка тяжелее ${Math.round(maxBytes / 1000)} КБ после сжатия.`);
-  const signature = bytes.toString("hex", 0, 4);
-  const webp = signature === "52494646" && bytes.toString("ascii", 8, 12) === "WEBP";
-  if (!(webp || signature.startsWith("ffd8ff") || signature === "89504e47")) throw new Error("Неверный формат картинки.");
+  const { bytes, extension } = await encodeImage(value, maxBytes);
+  const filename = `${randomBytes(16).toString("hex")}.${extension}`;
   const directory = path.join(process.cwd(), "public", "uploads");
   mkdirSync(directory, { recursive: true });
-  const filename = `${randomBytes(16).toString("hex")}.${match[1] === "jpeg" ? "jpg" : match[1]}`;
   writeFileSync(path.join(directory, filename), bytes, { flag: "wx" });
   return `/uploads/${filename}`;
 }
 
+/** Каталог закрытых файлов: лежит вне public, поэтому Next его сам не отдаёт. */
+export const privateUploadDir = path.join(process.cwd(), "private-uploads");
+
+/**
+ * Фото выдачи — доказательство по конкретному заказу с лицами, номерами и адресом
+ * на фоне. В public/uploads такой файл открывается по прямой ссылке кому угодно,
+ * поэтому он пишется рядом, но вне public, и отдаётся только через маршрут с проверкой прав.
+ */
+export async function savePrivateImage(value: string, maxBytes = 900_000): Promise<string> {
+  if (!value) return "";
+  if (value.startsWith("/api/staff/issue-photo/") || value.startsWith("/uploads/")) return value;
+  const { bytes, extension } = await encodeImage(value, maxBytes);
+  const filename = `${randomBytes(16).toString("hex")}.${extension}`;
+  const directory = path.join(privateUploadDir, "issue");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, filename), bytes, { flag: "wx" });
+  return `/api/staff/issue-photo/${filename}`;
+}
+
 /* ---------- Публичная витрина ---------- */
 
-export type PublicCategory = { id: string; slug: string; name: string; intro: string; image: string; parts: number; seoTitle: string; seoDescription: string; children: { id: string; slug: string; name: string; image: string }[] };
+export type PublicCategory = { seoText?: string; id: string; slug: string; name: string; intro: string; image: string; parts: number; seoTitle: string; seoDescription: string; children: { id: string; slug: string; name: string; image: string }[] };
 
 export async function publicCategories(): Promise<PublicCategory[]> {
   const tree = await categoryTree();
   return tree.filter((node) => node.visible).map((node) => ({
-    id: node.id, slug: node.slug, name: node.nameRu, intro: node.intro, image: node.image, parts: node.parts,
+    id: node.id, slug: node.slug, name: node.nameRu, seoText: node.seoText, intro: node.intro, image: node.image, parts: node.parts,
     seoTitle: node.seoTitle, seoDescription: node.seoDescription,
     children: node.children.filter((child) => child.visible).map((child) => ({ id: child.id, slug: child.slug, name: child.nameRu, image: child.image })),
   }));
 }
 
-export type CategoryLookup = { status: "ok" | "hidden"; id: string; slug: string; name: string; intro: string; seoTitle: string; seoDescription: string } | { status: "redirect"; slug: string } | null;
+export type CategoryLookup = { seoText?: string; status: "ok" | "hidden"; id: string; slug: string; name: string; intro: string; seoTitle: string; seoDescription: string } | { status: "redirect"; slug: string } | null;
 
 export async function findPublicCategory(slug: string): Promise<CategoryLookup> {
   if (!slug) return null;
-  await ensureSeeded();
-  const row = await one("SELECT id, slug, name_ru, intro, seo_title, seo_description, visible FROM ref_categories WHERE slug = $1", [slug]);
+  const row = await one("SELECT id, slug, name_ru, intro, seo_text, seo_title, seo_description, visible FROM ref_categories WHERE slug = $1", [slug]);
   if (row) {
     return {
       status: Number(row.visible) === 1 ? "ok" : "hidden",
-      id: String(row.id), slug: String(row.slug), name: String(row.name_ru), intro: String(row.intro),
+      id: String(row.id), slug: String(row.slug), name: String(row.name_ru), seoText: String(row.seo_text ?? ""), intro: String(row.intro),
       seoTitle: String(row.seo_title), seoDescription: String(row.seo_description),
     };
   }
@@ -444,4 +469,10 @@ export async function findPublicCategory(slug: string): Promise<CategoryLookup> 
 
 export async function publicBrands() {
   return (await listBrands()).filter((brand) => brand.logo || brand.description);
+}
+
+async function saveSeoText(table: "ref_categories" | "ref_generations" | "ref_brands", id: string, input: Record<string, unknown>) {
+  if (typeof input.seoText !== "string") return;
+  if (input.seoText.length > 6000) throw new Error("SEO text: maximum 6000 characters");
+  await run(`UPDATE ${table} SET seo_text=$1 WHERE id=$2`, [input.seoText.trim(), id]);
 }

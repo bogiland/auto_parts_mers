@@ -1,7 +1,8 @@
 import "server-only";
+import { cache } from "react";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect } from "@/lib/locale-redirect";
 import { customerBySession, type Customer } from "@/lib/customer-db";
 
 // Кабинет покупателя и вход сотрудников — разные куки: вход в одно не даёт доступа к другому.
@@ -14,9 +15,8 @@ export const customerCookieOptions = {
   maxAge: 60 * 24 * 60 * 60,
 };
 
-export async function currentCustomer(): Promise<Customer | null> {
-  return (await customerBySession((await cookies()).get(customerCookie)?.value));
-}
+/** Покупатель по куке сессии — один раз на запрос (шапка и страница спрашивают оба). Сессии в общий кэш не попадают. */
+export const currentCustomer = cache(async (): Promise<Customer | null> => (await customerBySession((await cookies()).get(customerCookie)?.value)));
 
 export async function requireCustomer(): Promise<Customer> {
   const customer = await currentCustomer();

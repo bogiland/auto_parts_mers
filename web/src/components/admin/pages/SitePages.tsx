@@ -1,7 +1,7 @@
 "use client";
 // Страницы сайта правятся здесь: заголовок и текст на двух языках, фото, где показывать, порядок, включить или выключить.
 
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Eye, EyeOff, ExternalLink, Pencil, Plus, Trash, X } from "lucide-react";
@@ -83,6 +83,7 @@ export function SitePages({ pages, placements }: { pages: SitePage[]; placements
           <label className="admin-field admin-field-wide">Текст, румынский<textarea onChange={(event) => setDraft({ ...draft, bodyRo: event.target.value })} rows={8} value={draft.bodyRo ?? ""} /></label>
           <p className="admin-note admin-field-wide">Разметка простая: строка, начинающаяся с «## », становится подзаголовком, строка с «- » — пунктом списка, пустая строка — новым абзацем. Строка вида «_текст_» превращается в сноску мелким шрифтом — так оформлена пометка о юристе.</p>
           <label className="admin-field">Где показывать ссылку<select onChange={(event) => setDraft({ ...draft, placement: event.target.value as SitePage["placement"] })} value={draft.placement ?? "none"}>{placements.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+          {["autoservice", "russification", "carwash"].includes(draft.slug) && <label className="admin-field"><span><input checked={Boolean(draft.serviceReady)} onChange={(event) => setDraft({ ...draft, serviceReady: event.target.checked })} type="checkbox" /> Текст и фото услуги проверены владельцем — открыть индексацию</span></label>}
           <label className="admin-field admin-field-check"><input checked={draft.inHeader ?? false} onChange={(event) => setDraft({ ...draft, inHeader: event.target.checked })} type="checkbox" />Показывать в строке над меню</label>
           <label className="admin-field admin-field-check"><input checked={draft.showContacts ?? false} onChange={(event) => setDraft({ ...draft, showContacts: event.target.checked })} type="checkbox" />Показывать на странице блок контактов и карту</label>
           <label className="admin-field admin-field-check"><input checked={draft.visible ?? true} onChange={(event) => setDraft({ ...draft, visible: event.target.checked })} type="checkbox" />Страница включена</label>

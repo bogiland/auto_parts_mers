@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 
 interface PromoBannerProps { alt: string; description: string; eyebrow?: string; href: string; image: string; title: string; }
 

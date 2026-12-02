@@ -2,7 +2,7 @@
 
 import { ChevronRight, type LucideIcon, Battery, CircleDot, Cog, Disc3, Grid2X2, Wrench } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useEffect, useRef, useState } from "react";
 
 import { categoryTabs, homeCategories, type HomeCategoryTab } from "@/lib/data/home-categories";
@@ -66,7 +66,7 @@ export function CategoryTabs({ own = [] }: { own?: OwnCategoryGroup[] }) {
           </Link>
         ))}
       </div>
-      <div className="mt-4 text-center"><Link className="text-body text-ink underline hover:text-accent" href="/catalog/legkovye">Перейти в каталог</Link></div>
+      <div className="mt-4 text-center"><Link className="inline-flex min-h-11 items-center text-body text-ink underline hover:text-accent" href="/catalog/legkovye">Перейти в каталог</Link></div>
     </section>
   );
 }

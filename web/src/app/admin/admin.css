@@ -65,6 +65,11 @@ body:has(.admin-shell){padding-bottom:0!important;background:#141b20}
 .admin-order-total{font-weight:700;color:var(--a-ink)}
 .admin-order-status{display:flex;gap:4px;flex-wrap:wrap;justify-self:end}
 .admin-part-row{display:grid;grid-template-columns:48px 1fr;gap:8px 12px;align-items:center}
+/* П12: поле цены офлайн-продажи — на всю ширину строки, под ней */
+.admin-sell-form{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
+.admin-sell-form .admin-field{min-width:0}
+.admin-undo-stack{position:fixed;right:16px;bottom:16px;left:16px;z-index:40;display:flex;flex-direction:column;gap:8px;max-width:380px;margin-left:auto;pointer-events:none}
+.admin-undo-stack>*{pointer-events:auto;box-shadow:0 8px 24px rgb(0 0 0 / .35);background:var(--a-panel,var(--a-bg))}
 .admin-part-photo{width:48px;height:48px;border-radius:8px;overflow:hidden;background:var(--a-input);display:grid;place-items:center}
 .admin-part-photo img{width:100%;height:100%;object-fit:cover}
 .admin-part-nophoto{font-size:10px;color:var(--a-muted);text-align:center;line-height:1.2}
@@ -88,6 +93,14 @@ body:has(.admin-shell){padding-bottom:0!important;background:#141b20}
 .admin-summary{margin:0;padding-left:16px;color:var(--a-muted);font-size:12px;display:flex;flex-direction:column;gap:4px}
 .admin-qty{width:64px}
 .admin-message{width:100%;font-family:inherit}
+/* П13: кнопки статусов на постоянных местах; отмена и возврат — справа, отдельно */
+.admin-status-rail{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.admin-status-rail-gap{flex:1 1 16px}
+.admin-status-rail .admin-button:disabled{opacity:.35;cursor:not-allowed}
+.admin-danger{color:var(--a-accent);border-color:var(--a-accent)}
+.admin-confirm{margin:12px 0;padding:12px;border-radius:8px;border:1px solid var(--a-accent);background:var(--a-input)}
+.admin-receipt-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.admin-message-block{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .admin-card.is-active{border-color:var(--a-accent)}
 @media (min-width:760px){
   .admin-order-row{grid-template-columns:88px 128px 1fr 1fr auto auto;align-items:center}
@@ -95,3 +108,51 @@ body:has(.admin-shell){padding-bottom:0!important;background:#141b20}
   .admin-part-row{grid-template-columns:48px 1fr 96px 72px 112px auto}
   .admin-part-actions{grid-column:auto}
 }
+/* П14: карточка обращения кликается целиком; выдача поиска детали с зарезервированной высотой. */
+.admin-crm-card{padding:0}.admin-crm-card-button{display:flex;flex-direction:column;gap:4px;width:100%;padding:16px;text-align:left;color:var(--a-ink);background:transparent;border:0;border-radius:inherit;cursor:pointer}.admin-crm-card-button:hover{background:var(--a-input)}.admin-crm-card-button:focus-visible{outline:2px solid var(--a-accent);outline-offset:-2px}
+.admin-crm-found{height:200px;overflow:auto;border:1px solid var(--a-border);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px}.admin-crm-found-row{display:flex;gap:8px;align-items:flex-start;padding:4px;border-radius:8px;cursor:pointer}.admin-crm-found-row:hover{background:var(--a-input)}
+/* П15: короткий путь добавления детали — крупные плитки и кнопки под палец, поле суммы с валютой. */
+.admin-big-button{min-height:48px;font-size:16px;padding:12px 18px}
+.admin-type-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media (min-width:768px){.admin-type-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.admin-type-tile{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border:1px solid var(--a-border);border-radius:8px;background:var(--a-input);color:var(--a-ink);font-size:16px;font-weight:600;text-align:left;cursor:pointer}
+.admin-type-tile small{opacity:.6;font-weight:400}.admin-type-tile.is-active{border-color:var(--a-accent);background:var(--a-accent);color:#fff}
+.admin-type-tile:focus-visible,.admin-brand-item:focus-visible{outline:2px solid var(--a-accent);outline-offset:2px}
+.admin-brand-list{display:flex;flex-direction:column;gap:4px;max-height:55vh;overflow:auto}
+.admin-brand-item{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 16px;border:1px solid var(--a-border);border-radius:8px;background:transparent;color:var(--a-ink);font-size:16px;text-align:left;cursor:pointer}
+.admin-brand-item.is-active{border-color:var(--a-accent)}
+.admin-money{border:0;padding:0;margin:0;min-width:0}.admin-money legend{font-weight:600;margin-bottom:4px}
+.admin-money-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.admin-money-row input{font-size:20px;padding:10px 12px;min-width:0}.admin-money-row select{font-size:16px}
+.admin-money-line{margin:4px 0;font-weight:600;color:var(--a-ink)}
+.admin-money-rate{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--a-muted)}.admin-money-rate input{width:96px}
+.admin-steps button{background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer}.admin-steps button:disabled{cursor:default}
+.admin-quick-photos{display:flex;flex-direction:column;gap:8px}
+.admin-danger-zone{margin-top:24px;padding-top:16px;border-top:1px solid var(--a-border)}
+.admin-cost-input{width:112px;background:var(--a-input);border:1px solid var(--a-border);color:var(--a-ink);border-radius:8px;padding:8px}
+/* П16: одна панель записи — справа (на телефоне во весь экран); у панелей с формами шире. */
+.admin-detail-backdrop{z-index:100;background:#000a}.admin-detail-wide{width:min(720px,100%)}
+.admin-status-filter{display:flex;gap:8px;flex-wrap:wrap}
+a.admin-avatar{text-decoration:none;color:inherit}a.admin-avatar:focus-visible{outline:2px solid var(--a-accent);outline-offset:2px}
+/* П17: дашборд — мини-графики, полосы, месяцы, сигналы. */
+.admin-spark{width:100%;height:32px;color:var(--a-accent);margin-top:4px}
+.admin-trend{font-size:13px;font-weight:600;color:var(--a-muted)}
+.admin-formula{font-size:12px;line-height:1.4}
+.admin-grid-wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.admin-bars{display:flex;flex-direction:column;gap:6px}
+.admin-bar-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;font-size:13px}.admin-bar-row .admin-bar-track{grid-column:1 / -1}
+.admin-bar-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-bar-track{height:10px;border-radius:5px;background:var(--a-input);overflow:hidden}.admin-bar-fill{display:block;height:100%;background:var(--a-accent)}
+.admin-bar-value{white-space:nowrap;color:var(--a-muted)}
+.admin-month-chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;height:180px}
+.admin-month{display:flex;flex-direction:column;align-items:center;height:100%;gap:4px;min-width:0}
+.admin-month-bars{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.admin-month-revenue,.admin-month-profit{width:40%;border-radius:3px 3px 0 0}
+.admin-month-revenue{background:var(--a-accent)}.admin-month-profit{background:#2f9e5b}.admin-month-profit.is-loss{background:#d0342c}
+.admin-month small{font-size:11px;color:var(--a-muted)}@media(max-width:600px){.admin-month small{font-size:9px;writing-mode:vertical-rl}}
+.admin-signal{display:flex;gap:12px;align-items:center;text-decoration:none;color:var(--a-ink)}.admin-signal strong{font-size:24px;min-width:40px}
+.admin-signal.is-hot{border-color:var(--a-accent)}.admin-signal:not(.is-hot){opacity:.7}
+.admin-table-scroll{overflow-x:auto}.admin-table{width:100%;border-collapse:collapse;font-size:13px}.admin-table th,.admin-table td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--a-border);white-space:nowrap}
+.admin-grid-wide>*{min-width:0}
+/* Форма «−1» с полем валюты выше прежней: открывается по центру экрана, плашки «Отменить» внизу её не закрывают; под списком — место под плашки. */
+.admin-list:has(.admin-sell-form){padding-bottom:240px}
+.admin-undo-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:0}.admin-undo-bar span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}

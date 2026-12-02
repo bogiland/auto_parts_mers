@@ -32,5 +32,5 @@ export function RevealPhone({ id, masked, inquiry = false }: { id: number; maske
 
 export function CopyStatusLink({ token }: { token: string }) {
   const [copied, setCopied] = useState(false);
-  return <button className="text-accent underline" onClick={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/order/s/${token}`); setCopied(true); } catch { setCopied(false); } }} type="button">{copied ? "Ссылка скопирована" : "Скопировать ссылку на статус"}</button>;
+  return <button className="text-accent underline" onClick={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/ru/order/s/${token}`); setCopied(true); } catch { setCopied(false); } }} type="button">{copied ? "Ссылка скопирована" : "Скопировать ссылку на статус"}</button>;
 }

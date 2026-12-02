@@ -1,8 +1,10 @@
 # Workspace artefacts
 web/node_modules/
 web/.next/
+web/.next-qa/
 web/coverage/
 web/.env*
+!web/.env.example
 web/.vercel/
 api/**/bin/
 api/**/obj/
@@ -11,3 +13,18 @@ api/**/obj/
 .DS_Store
 Thumbs.db
 *.log
+
+# Local DB dumps
+backups/
+
+# Приватные файлы (фото выдачи и осмотра)
+web/private-uploads/
+/package-lock.json
+web/public/uploads/
+
+# П18: секреты и локальные бэкапы сервера
+deploy/.env
+deploy/.env.*
+!deploy/.env.example
+deploy/backups-local/
+deploy/.previous-tag

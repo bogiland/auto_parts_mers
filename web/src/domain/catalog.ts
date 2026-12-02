@@ -51,6 +51,8 @@ export interface PostPreview {
 
 export interface Product {
   id: string;
+  /** П19: адрес карточки латиницей. Нет — карточка открывается по id и сама переводит на адрес. */
+  slug?: string;
   sku: string;
   oem?: string;
   name: string;
@@ -69,6 +71,19 @@ export interface Product {
   categoryId?: string;
   location?: string;
   returnRestricted?: boolean;
+  /** П6: характеристики по шаблону и кросс-номера. */
+  attrs?: Record<string, string | number | boolean>;
+  crossNumbers?: { number: string; source: string }[];
+  /** Код состояния (new, good, defect, parts) и строка состояния от оператора. */
+  conditionId?: string;
+  conditionNote?: string;
+  partTypeId?: string;
+  /** Донор целиком — происхождение детали: «Снято с: W212 2013 2.2 CDI». */
+  donorCar?: { make: string; model: string; generation: string; year: number | null; engine: string };
+  /** Миниатюра 96 px для ленты галереи. */
+  thumbs?: string[];
+  /** Отметки «крупный план дефекта» по фото. */
+  closeups?: boolean[];
 }
 
 export interface Brand {
@@ -93,4 +108,9 @@ export interface VinRequest {
   vin: string;
   contactPhone: string;
   message?: string;
+}
+
+/** П19: адрес карточки детали (без языка — его добавляет ссылка). */
+export function productPath(product: Pick<Product, "id" | "slug">): string {
+  return `/products/${product.slug || product.id}`;
 }

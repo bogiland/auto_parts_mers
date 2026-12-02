@@ -1,0 +1,2 @@
+http://localhost:3101: форма готова за 238 мс (медиана из 5) · запросы к API: {"/api/checkout/settings":1,"/api/checkout/catalog":1,"/api/account/me":1,"/api/ads":1} · ответ /api/checkout/catalog 238 КБ · всего 565 КБ
+http://localhost:3100: форма готова за 143 мс (медиана из 5) · запросы к API: {} · ответ /api/checkout/catalog 0 КБ · всего 300 КБ

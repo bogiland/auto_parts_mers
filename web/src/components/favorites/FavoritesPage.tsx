@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { ProductCard } from "@/components/product/ProductCard";
 import type { Product } from "@/domain/catalog";
 import { useFavorites } from "@/lib/favorites-store";

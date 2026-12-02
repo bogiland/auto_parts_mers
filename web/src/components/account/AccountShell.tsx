@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import type { ReactNode } from "react";
 import { Heart, Lock, Pencil, ShoppingCart, Truck, UserRound } from "lucide-react";
 

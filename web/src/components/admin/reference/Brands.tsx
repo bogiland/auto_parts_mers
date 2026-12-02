@@ -8,7 +8,7 @@ import { SingleImageField } from "@/components/admin/ImagePicker";
 import type { PartBrand } from "@/lib/reference-db";
 import { referenceAction } from "./reference-client";
 
-type Draft = { id: string | null; name: string; logo: string; description: string };
+type Draft = { seoText?: string; id: string | null; name: string; logo: string; description: string };
 
 export function Brands({ brands }: { brands: PartBrand[] }) {
   const router = useRouter();
@@ -47,6 +47,7 @@ export function Brands({ brands }: { brands: PartBrand[] }) {
         <div className="admin-form-grid">
           <label className="admin-field">Название<input onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Bosch" value={draft.name} /></label>
           <label className="admin-field admin-field-wide">Короткое описание<textarea onChange={(event) => setDraft({ ...draft, description: event.target.value })} rows={2} value={draft.description} /></label>
+          <label className="admin-field admin-field-wide">SEO-текст (пусто — абзац из наличия)<textarea maxLength={6000} onChange={(event) => setDraft({ ...draft, seoText: event.target.value })} rows={4} value={draft.seoText ?? ""} /></label>
         </div>
         <SingleImageField label="Логотип бренда" onChange={(next) => setDraft({ ...draft, logo: next })} preset="brand-logo" value={draft.logo} />
         {error && <p className="admin-error" role="alert">{error}</p>}

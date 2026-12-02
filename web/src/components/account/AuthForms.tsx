@@ -2,7 +2,7 @@
 // Вход и регистрация покупателя. Поля проверяются в браузере до отправки, а ошибку сервера
 // показываем под тем же полем, которого она касается, — человеку не нужно гадать, что исправить.
 
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { isValidPhoneNumber } from "libphonenumber-js";

@@ -2,9 +2,10 @@
 
 import { Search } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useLocaleRouter as useRouter } from "@/components/ui/LocaleLink";
 
 import { normalizeQuery } from "@/lib/search/query";
 import type { SearchSuggestionResponse } from "@/lib/search/types";
@@ -51,6 +52,9 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
   const placeholder = mobile ? "Поиск по коду или названию" : "Поиск по коду детали, модели или категории";
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [isOpen, setIsOpen] = useState(false);
+  // П10: подсказки — только когда человек сам взялся за поле. Раньше на странице поиска запрос
+  // из адреса сразу уходил в /api/search/suggest — по разу на каждую копию поля (до трёх запросов).
+  const [engaged, setEngaged] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestionResponse | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -66,16 +70,16 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
         id: `product-${product.id}`,
         image: product.thumb.url,
         label: product.name,
-        price: product.price ? `${product.price.toLocaleString("ru-RU")} L.` : "Уточнить цену",
+        price: product.price ? `${product.price.toLocaleString("ru-RU")} руб.` : "Уточнить цену",
       })),
       ...suggestions.categories.map((category) => ({ description: category.path, href: `/catalog/legkovye/${category.slug}?${categoryParams}`, id: `category-${category.slug}`, label: category.name })),
-      ...suggestions.brands.map((brand) => ({ href: `/search?q=${encodeURIComponent(query)}&brand=${encodeURIComponent(brand.slug)}&from_global=true`, id: `brand-${brand.slug}`, label: brand.name })),
+      ...suggestions.brands.map((brand) => ({ href: `/search?q=${encodeURIComponent(query)}&brand=${encodeURIComponent(brand.name)}&from_global=true`, id: `brand-${brand.slug}`, label: brand.name })),
     ];
   }, [query, suggestions]);
 
   useEffect(() => {
     const normalized = normalizeQuery(query);
-    if (normalized.length < 2 || cacheRef.current.has(normalized)) return;
+    if (!engaged || normalized.length < 2 || cacheRef.current.has(normalized)) return;
 
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
@@ -100,7 +104,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
       controller.abort();
       window.clearTimeout(timeout);
     };
-  }, [query]);
+  }, [engaged, query]);
 
   function close() {
     setIsOpen(false);
@@ -116,6 +120,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
   function changeQuery(value: string) {
     const normalized = normalizeQuery(value);
     const cached = cacheRef.current.get(normalized) ?? null;
+    setEngaged(true);
     setQuery(value);
     setSuggestions(cached);
     setIsOpen(normalized.length >= 2);
@@ -166,7 +171,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
           className={`${mobile ? "header-mobile-search" : "h-control"} min-w-0 flex-1 rounded-l-ui border-2 border-r-0 border-accent bg-white pl-3.5 pr-11 text-body text-ink outline-none placeholder:text-ink-3 focus:border-accent`}
           id={inputId}
           onChange={(event) => changeQuery(event.target.value)}
-          onFocus={() => { if (normalizeQuery(query).length >= 2) setIsOpen(true); }}
+          onFocus={() => { setEngaged(true); if (normalizeQuery(query).length >= 2) setIsOpen(true); }}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
           role="combobox"
@@ -179,7 +184,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
             {isLoading && !suggestions ? <div className="p-3" aria-label="Загрузка"><div className="h-10 animate-pulse rounded-ui bg-surface-2" /><div className="mt-2 h-10 animate-pulse rounded-ui bg-surface-2" /><div className="mt-2 h-10 animate-pulse rounded-ui bg-surface-2" /></div> : null}
             {!isLoading && suggestions?.products.length ? <div className="border-b border-line py-2"><p className="px-3 py-2 text-meta font-bold text-ink-2">Товары</p>{suggestions.products.map((product) => {
               const index = items.findIndex((item) => item.id === `product-${product.id}`);
-              return <Link aria-selected={activeIndex === index} className={`flex min-w-0 items-center gap-3 px-3 py-2 ${activeIndex === index ? "bg-surface-2" : "hover:bg-surface-2"}`} href={`/products/${product.slug}`} id={`${listId}-product-${product.id}`} key={product.id} onClick={close} role="option"><div className="relative h-10 w-10 shrink-0"><Image alt="" className="object-contain" fill sizes="40px" src={product.thumb.url} /></div><div className="min-w-0 flex-1"><p className="truncate text-body text-ink"><Highlight query={query} value={product.name} /></p><p className="truncate text-meta text-ink-2">{product.brand} · {product.sku}</p></div><span className="shrink-0 text-meta font-bold text-accent">{product.price ? `${product.price.toLocaleString("ru-RU")} L.` : "Уточнить цену"}</span></Link>;
+              return <Link aria-selected={activeIndex === index} className={`flex min-w-0 items-center gap-3 px-3 py-2 ${activeIndex === index ? "bg-surface-2" : "hover:bg-surface-2"}`} href={`/products/${product.slug}`} id={`${listId}-product-${product.id}`} key={product.id} onClick={close} role="option"><div className="relative h-10 w-10 shrink-0"><Image alt="" className="object-contain" fill sizes="40px" src={product.thumb.url} /></div><div className="min-w-0 flex-1"><p className="truncate text-body text-ink"><Highlight query={query} value={product.name} /></p><p className="truncate text-meta text-ink-2">{product.brand} · {product.sku}</p></div><span className="shrink-0 text-meta font-bold text-accent">{product.price ? `${product.price.toLocaleString("ru-RU")} руб.` : "Уточнить цену"}</span></Link>;
             })}</div> : null}
             {!isLoading && suggestions?.categories.length ? <div className="border-b border-line py-2"><p className="px-3 py-2 text-meta font-bold text-ink-2">Категории</p>{suggestions.categories.map((category) => {
               const index = items.findIndex((item) => item.id === `category-${category.slug}`);
@@ -188,7 +193,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
             })}</div> : null}
             {!isLoading && suggestions?.brands.length ? <div className="py-2"><p className="px-3 py-2 text-meta font-bold text-ink-2">Бренды</p>{suggestions.brands.map((brand) => {
               const index = items.findIndex((item) => item.id === `brand-${brand.slug}`);
-              return <Link aria-selected={activeIndex === index} className={`block px-3 py-2 text-body text-ink ${activeIndex === index ? "bg-surface-2" : "hover:bg-surface-2"}`} href={`/search?q=${encodeURIComponent(query)}&brand=${encodeURIComponent(brand.slug)}&from_global=true`} id={`${listId}-brand-${brand.slug}`} key={brand.slug} onClick={close} role="option"><Highlight query={query} value={brand.name} /></Link>;
+              return <Link aria-selected={activeIndex === index} className={`block px-3 py-2 text-body text-ink ${activeIndex === index ? "bg-surface-2" : "hover:bg-surface-2"}`} href={`/search?q=${encodeURIComponent(query)}&brand=${encodeURIComponent(brand.name)}&from_global=true`} id={`${listId}-brand-${brand.slug}`} key={brand.slug} onClick={close} role="option"><Highlight query={query} value={brand.name} /></Link>;
             })}</div> : null}
             {isEmpty ? <div className="p-4"><p className="text-body text-ink">Ничего не нашли — эксперт подберёт бесплатно</p><Link className="mt-3 inline-flex h-btn items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" href="/#expert-request" onClick={close}>Оставить заявку</Link></div> : null}
           </section>

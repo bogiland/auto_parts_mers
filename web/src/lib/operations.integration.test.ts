@@ -13,7 +13,9 @@ let actor:{id:number;name:string;phone:string;role:'owner'};
 const product='qa-lamp';let caseId:number,orderId:number;
 let savedBotToken:string|undefined;
 beforeAll(async()=>{
- for(const line of readFileSync('.env.local','utf8').split(/\r?\n/)){const m=/^([A-Z_]+)=(.*)$/.exec(line);if(m&&!process.env[m[1]])process.env[m[1]]=m[2].replace(/^["']|["']$/g,'');}
+ // В начале .env.local стоит BOM: без его отбрасывания первая строка (DATABASE_URL) не разбиралась,
+ // и весь набор падал на входе в базу с невнятной ошибкой SASL.
+ for(const line of readFileSync('.env.local','utf8').replace(/^﻿/,'').split(/\r?\n/)){const m=/^([A-Z_]+)=(.*)$/.exec(line.trim());if(m&&!process.env[m[1]])process.env[m[1]]=m[2].replace(/^["']|["']$/g,'');}
  savedBotToken=process.env.TELEGRAM_BOT_TOKEN;delete process.env.TELEGRAM_BOT_TOKEN;
  const base=process.env.DATABASE_URL!;admin=new pg.Client({connectionString:base});await admin.connect();await admin.query(`CREATE SCHEMA ${schema}`);
  const url=new URL(base);url.searchParams.set('options',`-c search_path=${schema}`);process.env.DATABASE_URL=url.toString();
@@ -41,7 +43,7 @@ describe.sequential('CRM and Telegram on PostgreSQL',()=>{
  it('call → offer → order is one client and one timeline',async()=>{
   caseId=await crm.call(actor,{phone:'077700002',name:'QA Client',need:'Фара',source:'call'});
   const list=await crm.cases();expect(list.find(k=>k.id===caseId)?.phone).toBe('+37377700002');
-  const text=await crm.offer(actor,caseId,[product]);expect(text).toContain('500 MDL');expect(text).toContain(`/products/${product}`);
+  const text=await crm.offer(actor,caseId,[product]);expect(text).toContain('500 руб.');expect(text).toContain(`/products/${product}`);
   const result=await orders.createCallOrder(actor,{phone:'77700002',name:'QA Client',items:[{id:product,quantity:1}]});orderId=result.id;
   const detail=await crm.clientDetail((await crm.cases()).find(k=>k.id===caseId)!.client_id);expect(detail.cases).toHaveLength(1);expect(detail.orders).toHaveLength(1);expect(detail.events.some(e=>e.title==='Предложение подготовлено')).toBe(true);
  });
@@ -105,7 +107,9 @@ describe.sequential('CRM and Telegram on PostgreSQL',()=>{
  it('offers a persistent menu and shows delivery as unconfirmed until explicitly saved',async()=>{
   await bot.acceptUpdate({update_id:140,message:{text:'/start',from:{id:101},chat:{id:101,type:'private'}}});await bot.telegramTick();
   const menu=await db.one<{payload:{reply_markup:{keyboard:{text:string}[][]}}}>("SELECT payload FROM telegram_outbox WHERE dedupe='menu:140'");expect(menu?.payload.reply_markup.keyboard.flat().map(b=>b.text)).toContain('📦 Новые заказы');
-  const result=await orders.createCallOrder(actor,{phone:'77700012',items:[{id:product,quantity:1}]});let order=(await orders.orderDetail(result.id))!;expect(order.deliveryCostAgreed).toBe(false);
+  // П13: самовывоз — доставка 0 без вопроса; «стоимость уточняется» остаётся только у доставки.
+  const pickup=await orders.createCallOrder(actor,{phone:'77700013',deliveryMethod:'pickup',items:[{id:product,quantity:1}]});expect((await orders.orderDetail(pickup.id))!.deliveryCostAgreed).toBe(true);
+  const result=await orders.createCallOrder(actor,{phone:'77700012',deliveryMethod:'delivery',address:'Слободзея, ул. Проверочная 1',items:[{id:product,quantity:1}]});let order=(await orders.orderDetail(result.id))!;expect(order.deliveryCostAgreed).toBe(false);
   await bot.acceptUpdate({update_id:141,message:{text:'📦 Новые заказы',from:{id:101},chat:{id:101,type:'private'}}});await bot.telegramTick();
   const message=await db.one<{payload:{text:string}}>('SELECT payload FROM telegram_outbox WHERE dedupe=$1',[`menu-order:141:${result.id}`]);expect(message?.payload.text).toContain('стоимость уточняется');expect(message?.payload.text).toContain('<code>');
   await orders.setDeliveryCost(actor,result.id,0,order.version);order=(await orders.orderDetail(result.id))!;expect(order.deliveryCostAgreed).toBe(true);
@@ -137,14 +141,21 @@ describe.sequential('CRM and Telegram on PostgreSQL',()=>{
  });
  it('Postgres repositories retain donor, product, pages and account behavior',async()=>{
   const parts=await import('./parts-db'),pages=await import('./pages-db'),accounts=await import('./customer-db');
-  const donorId=await parts.saveDonor(actor,{make:'QA',model:'Model',year:2013});const part=await parts.addPart(actor,{nameRu:'Фара PostgreSQL',condition:'good',price:700,stock:1,donorId});
+  // П6: обязательны тип детали, бренд, хотя бы одно фото и цена (или «по запросу»).
+  await db.run("INSERT INTO ref_part_types(id,name_ru,created_at) VALUES('qa-type','Фара',now()::text) ON CONFLICT DO NOTHING");
+  await db.run("INSERT INTO ref_brands(id,name,created_at) VALUES('qa-brand','QA Brand',now()::text) ON CONFLICT DO NOTHING");
+  const sharp=(await import('sharp')).default;const photo=`data:image/png;base64,${(await sharp({create:{width:64,height:48,channels:3,background:'#888'}}).png().toBuffer()).toString('base64')}`;
+  const donorId=await parts.saveDonor(actor,{make:'QA',model:'Model',year:2013});
+  await expect(parts.addPart(actor,{partTypeId:'qa-type',brandId:'qa-brand',photos:[],price:700,donorId})).rejects.toThrow('фото');
+  const part=await parts.addPart(actor,{nameRu:'Фара PostgreSQL',partTypeId:'qa-type',brandId:'qa-brand',photos:[{src:photo,closeup:false}],condition:'good',price:700,stock:1,donorId});
+  expect(part.sku).toMatch(/^NAA-\d{6}$/);
   expect((await parts.partById(part.id))?.donorTitle).toContain('2013');expect((await parts.partsOfDonor(donorId))).toHaveLength(1);
   const pageId=await pages.savePage(actor,{slug:'qa-page',titleRu:'Тестовая страница',bodyRu:'Текст'});await pages.setPageVisible(actor,pageId,false);expect(await pages.findPage('qa-page')).toBeNull();
   const account=await accounts.registerCustomer({name:'QA Customer',surname:'Test',email:'qa@naa.test',phone:'77700008',password:'QaPassword2026',agreed:true});expect(account.customer.id).toBeGreaterThan(0);expect(await accounts.loginCustomer('77700008','QaPassword2026')).not.toBeNull();
  });
  it('STO discount is applied to offers and orders on the server',async()=>{
   const id=await crm.call(actor,{phone:'77700009',name:'СТО',need:'Фара',source:'call'}),clientId=(await crm.cases()).find(k=>k.id===id)!.client_id;
-  await crm.saveClient(actor,{id:clientId,name:'СТО',kind:'sto',discount:10});expect(await crm.offer(actor,id,[product])).toContain('450 MDL');
+  await crm.saveClient(actor,{id:clientId,name:'СТО',kind:'sto',discount:10});expect(await crm.offer(actor,id,[product])).toContain('450 руб.');
   const o=await orders.createCallOrder(actor,{phone:'77700009',items:[{id:product,quantity:1}]});expect((await orders.orderDetail(o.id))?.totalMdl).toBe(450);
  });
  it('outbox retains failed sends and retries',async()=>{
@@ -158,7 +169,7 @@ describe.sequential('CRM and Telegram on PostgreSQL',()=>{
  it('publishes articles only after owner approval',async()=>{const news=await import('./news');const data={slug:'qa-article',title_ru:'QA article',body_ru:'Test article contents',topic:'Новости магазина',published_at:new Date().toISOString(),published:false};await expect(news.saveArticle({...actor,role:'operator'},data)).rejects.toThrow();await news.saveArticle(actor,data);expect(await news.article('qa-article')).toBeNull();const row=await db.one<{id:number}>("SELECT id FROM news_articles WHERE slug='qa-article'");await news.saveArticle(actor,{...data,id:row!.id,published:true});expect((await news.article('qa-article'))?.title_ru).toBe('QA article');});
  it('keeps reviews private until moderation and prevents duplicate phone reviews',async()=>{const reviews=await import('./reviews');process.env.OPERATIONS_SECRET='test-only-secret';const c=reviews.challenge(),[a,b]=c.question.split(' + ').map(Number),data={product_id:product,name:'Review QA',phone:'+37377700017',body:'Useful test review',rating:5,token:c.token,answer:a+b};await expect(reviews.submitReview({...data,answer:0})).rejects.toThrow();await reviews.submitReview(data);expect(await reviews.publicReviews(product)).toHaveLength(0);await expect(reviews.submitReview(data)).rejects.toThrow();const row=await db.one<{id:number}>("SELECT id FROM product_reviews WHERE name='Review QA'");await reviews.moderateReview(actor,{id:row!.id,status:'published',reply:'Спасибо'});const items=await reviews.publicReviews(product);expect(items).toHaveLength(1);expect(items[0]).not.toHaveProperty('phone');expect((await reviews.rating(product))?.average).toBe(5);await reviews.moderateReview(actor,{id:row!.id,status:'hidden'});expect(await reviews.publicReviews(product)).toHaveLength(0);});
  it('accepts a vacancy application and notifies only owners without candidate contacts',async()=>{
-  const jobs=await import('./vacancies');await jobs.saveVacancy(actor,{title:'QA vacancy',description:'A real test description',location:'Slobozia',schedule:'9–18',is_open:true});const job=(await jobs.vacancies())[0];
+  const jobs=await import('./vacancies');await jobs.saveVacancy(actor,{title:'QA vacancy',description:'A real test description',location:'Slobozia',schedule:'9–18',salary_kind:'interview',apply_ways:['form'],is_open:true});const job=(await jobs.vacancies())[0];
   await expect(jobs.saveVacancy({...actor,role:'operator'}, {title:'No access',description:'A real test description'})).rejects.toThrow();
   await expect(jobs.applyVacancy({vacancyId:job.id,name:'Candidate',phone:'+37377700015',messenger:'phone',agreed:false})).rejects.toThrow();
   const operator=await db.one<{id:number}>("INSERT INTO staff_users(name,phone,role) VALUES('QA operator','+37377700016','operator') RETURNING id");await db.run("INSERT INTO telegram_links(staff_id,user_id,chat_id) VALUES($1,'202','202')",[operator!.id]);

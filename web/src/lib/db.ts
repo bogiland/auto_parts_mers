@@ -12,15 +12,25 @@ export async function transaction<T>(work: () => Promise<T>): Promise<T> {
 
 // Одно подключение на процесс. В разработке Next пересобирает модули на каждом изменении,
 // поэтому пул кладётся в globalThis — иначе за сессию накопятся десятки подключений.
-type Globals = typeof globalThis & { naaPool?: Pool };
+type Globals = typeof globalThis & { naaPool?: Pool; naaPerf?: { queries: number; rows: number } };
 const globals = globalThis as Globals;
+
+/**
+ * Счётчик запросов к базе для замеров П10–П11. Включается только переменной NAA_PERF=1
+ * (локальный замер на production-сборке), на проде её нет и счётчик не работает.
+ */
+export function perfCounters() {
+  return (globals.naaPerf ??= { queries: 0, rows: 0 });
+}
+const perfEnabled = process.env.NAA_PERF === "1";
 
 function connectionString() {
   const value = process.env.DATABASE_URL;
   if (!value) {
+    // Строка подключения с паролем в тексте ошибки попадает в журнал и в вывод сборки,
+    // поэтому здесь только имя переменной и команда, которая её заполняет.
     throw new Error(
-      "Не задан DATABASE_URL. Для разработки: postgres://naa:naa_local_dev@localhost:5432/naa — " +
-      "поднимите базу командой npm run db:up. Для боевого сервера подставьте строку подключения Supabase.",
+      "Не задан DATABASE_URL. Скопируйте .env.example в .env.local и поднимите базу: npm run db:up.",
     );
   }
   return value;
@@ -34,8 +44,21 @@ export function pool(): Pool {
       max: 10,
       idleTimeoutMillis: 30_000,
       // Supabase требует TLS, локальный контейнер — нет.
-      ssl: url.includes("localhost") || url.includes("127.0.0.1") ? undefined : { rejectUnauthorized: false },
+      ssl: url.includes("localhost") || url.includes("127.0.0.1") || url.includes("sslmode=disable") ? undefined : { rejectUnauthorized: false },
     });
+    if (perfEnabled) {
+      globals.naaPool.on("connect", (client) => {
+        const original = client.query.bind(client) as (...args: unknown[]) => Promise<{ rowCount: number | null }>;
+        (client as unknown as { query: (...args: unknown[]) => unknown }).query = (...args: unknown[]) => {
+          const text = typeof args[0] === "string" ? args[0] : "";
+          const counters = perfCounters();
+          if (!/^s*(BEGIN|COMMIT|ROLLBACK)/i.test(text)) counters.queries++;
+          const result = original(...args);
+          if (result && typeof (result as Promise<unknown>).then === "function") void (result as Promise<{ rowCount: number | null }>).then((value) => { counters.rows += value?.rowCount ?? 0; }, () => {});
+          return result;
+        };
+      });
+    }
   }
   return globals.naaPool;
 }
@@ -75,6 +98,17 @@ export async function tx<T>(work: (client: PoolClient) => Promise<T>): Promise<T
   } finally {
     client.release();
   }
+}
+
+/**
+ * Транзакция, к которой привязаны и обычные помощники one/many/run.
+ * Без этой привязки вложенный запрос берёт из пула ВТОРОЕ соединение, хотя
+ * первое уже занято транзакцией. При десятке одновременных оформлений пул
+ * выбирается целиком, и все ждут соединения, которое освободится только после
+ * них самих — сайт встаёт. Здесь вложенные запросы идут по тому же соединению.
+ */
+export async function txBound<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+  return tx((client) => context.run(client, () => work(client)));
 }
 
 /** Те же помощники, но внутри транзакции. */

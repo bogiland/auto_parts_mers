@@ -1,0 +1,13 @@
+node_modules
+.next
+.next-qa
+coverage
+.env*
+!.env.example
+public/uploads
+private-uploads
+qa/shots
+dev.out.log
+tsconfig.tsbuildinfo
+data/*.dump
+*.log

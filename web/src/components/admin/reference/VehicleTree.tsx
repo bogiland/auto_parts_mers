@@ -10,7 +10,7 @@ import { referenceAction } from "./reference-client";
 
 type MakeDraft = { id: string | null; name: string; logo: string };
 type ModelDraft = { id: string | null; makeId: string; name: string };
-type GenerationDraft = { id: string | null; modelId: string; name: string; yearFrom: string; yearTo: string; engines: string };
+type GenerationDraft = { seoText?: string; id: string | null; modelId: string; name: string; yearFrom: string; yearTo: string; engines: string };
 
 export function VehicleTree({ makes }: { makes: VehicleMake[] }) {
   const router = useRouter();
@@ -66,7 +66,7 @@ export function VehicleTree({ makes }: { makes: VehicleMake[] }) {
                 <span className="admin-tree-spacer" />
                 <div className="admin-tree-name"><strong>{generation.name}</strong><small className="admin-muted">{generation.yearFrom ?? "?"}–{generation.yearTo ?? "наст. время"}{generation.engines ? ` · ${generation.engines}` : ""}</small></div>
                 <div className="admin-tree-actions">
-                  <button aria-label="Изменить поколение" className="admin-icon-button" onClick={() => { setGenerationDraft({ id: generation.id, modelId: model.id, name: generation.name, yearFrom: generation.yearFrom ? String(generation.yearFrom) : "", yearTo: generation.yearTo ? String(generation.yearTo) : "", engines: generation.engines }); setError(""); }} type="button"><Pencil size={16} /></button>
+                  <button aria-label="Изменить поколение" className="admin-icon-button" onClick={() => { setGenerationDraft({ seoText: generation.seoText, id: generation.id, modelId: model.id, name: generation.name, yearFrom: generation.yearFrom ? String(generation.yearFrom) : "", yearTo: generation.yearTo ? String(generation.yearTo) : "", engines: generation.engines }); setError(""); }} type="button"><Pencil size={16} /></button>
                   <button aria-label="Удалить поколение" className="admin-icon-button" disabled={busy} onClick={async () => { if (window.confirm(`Удалить поколение «${generation.name}»?`)) void (await run({ action: "delete-vehicle", level: "generation", id: generation.id }, "Поколение удалено")); }} type="button"><Trash size={16} /></button>
                 </div>
               </div>)}
@@ -106,6 +106,7 @@ export function VehicleTree({ makes }: { makes: VehicleMake[] }) {
           <label className="admin-field">Год начала<input max={2100} min={1950} onChange={(event) => setGenerationDraft({ ...generationDraft, yearFrom: event.target.value })} type="number" value={generationDraft.yearFrom} /></label>
           <label className="admin-field">Год окончания<input max={2100} min={1950} onChange={(event) => setGenerationDraft({ ...generationDraft, yearTo: event.target.value })} placeholder="пусто — выпускается" type="number" value={generationDraft.yearTo} /></label>
           <label className="admin-field admin-field-wide">Двигатели<input onChange={(event) => setGenerationDraft({ ...generationDraft, engines: event.target.value })} placeholder="OM651 2.2d, M274 2.0" value={generationDraft.engines} /></label>
+          <label className="admin-field admin-field-wide">SEO-текст кузова (пусто — абзац из наличия)<textarea maxLength={6000} onChange={(event) => setGenerationDraft({ ...generationDraft, seoText: event.target.value })} rows={4} value={generationDraft.seoText ?? ""} /></label>
         </div>
         {error && <p className="admin-error" role="alert">{error}</p>}
         <div className="admin-image-actions"><button className="admin-button" disabled={busy} onClick={async () => { if (await run({ action: "save-generation", ...generationDraft }, "Поколение сохранено")) setGenerationDraft(null); }} type="button">{busy ? "Сохраняем…" : "Сохранить"}</button><button className="admin-ghost-button" onClick={() => setGenerationDraft(null)} type="button">Отмена</button></div>

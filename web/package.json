@@ -4,6 +4,10 @@
   "private": true,
   "scripts": {
     "seed:demo": "node scripts/seed-demo.mjs",
+    "seed:catalog": "node scripts/seed-catalog-structure.mjs",
+    "seed:brands": "node scripts/seed-brands.mjs",
+    "fix:duplicates": "node scripts/merge-duplicate-products.mjs",
+    "seed:demo-more": "node scripts/seed-demo-more.mjs",
     "verify:demo": "node scripts/verify-demo.mjs",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
@@ -14,12 +18,17 @@
     "staff:create-owner": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-owner.ps1",
     "staff:create": "node scripts/create-staff.mjs",
     "staff:list": "node scripts/create-staff.mjs --list",
-    "db:up": "docker start naa-postgres || docker run -d --name naa-postgres -e POSTGRES_USER=naa -e POSTGRES_PASSWORD=naa_local_dev -e POSTGRES_DB=naa -p 5432:5432 -v naa-pgdata:/var/lib/postgresql/data postgres:17-alpine",
-    "db:migrate": "node scripts/db-migrate.mjs",
-    "db:import": "node scripts/db-import-sqlite.mjs",
+    "db:up": "node scripts/db-up.mjs",
+    "db:migrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db-migrate.mjs",
+    "seo:slugs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seo-slugs.mjs",
     "operations:worker": "node scripts/operations-worker.mjs",
     "test:operations": "vitest run src/lib/operations.integration.test.ts",
-    "telegram:setup": "node scripts/telegram-setup.mjs"
+    "telegram:setup": "node scripts/telegram-setup.mjs",
+    "seed:attributes": "node scripts/seed-attributes.mjs",
+    "fill:starters": "node scripts/fill-starters.mjs",
+    "migrate:rub": "node scripts/migrate-currency-rub.mjs",
+    "check:prod": "node scripts/check-prod.mjs",
+    "seed:site": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-site.mjs"
   },
   "dependencies": {
     "@types/pg": "^8.23.1",
@@ -28,7 +37,8 @@
     "next": "16.3.5",
     "pg": "^8.23.1",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "sharp": "^0.35.4"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",

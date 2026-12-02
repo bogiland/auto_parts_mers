@@ -86,23 +86,43 @@ CREATE OR REPLACE FUNCTION crm_phone(raw text) RETURNS text LANGUAGE sql IMMUTAB
  SELECT CASE WHEN regexp_replace(raw,'\D','','g') LIKE '373%' THEN '+' || regexp_replace(regexp_replace(raw,'\D','','g'),'^3730','373')
  WHEN raw LIKE '+%' THEN '+' || regexp_replace(raw,'\D','','g') ELSE '+373' || regexp_replace(regexp_replace(raw,'\D','','g'),'^0+','') END
 $$;
+-- П14: обращение → предложение → заказ. Колонки нужны до функции ниже: она уже пишет в них.
+-- product_ids — детали, выбранные в обращении (с сайта приходит одна, оператор добавляет свои);
+-- orders.crm_case_id — из какого обращения создан заказ (ссылка в обе стороны вместе с crm_cases.order_id).
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS product_ids text[] NOT NULL DEFAULT '{}';
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_text text NOT NULL DEFAULT '';
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_prepared_at timestamptz;
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_sent_at timestamptz;
+ALTER TABLE crm_cases ADD COLUMN IF NOT EXISTS offer_channel text NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS crm_case_id integer REFERENCES crm_cases(id) ON DELETE SET NULL;
 CREATE OR REPLACE FUNCTION crm_capture() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE cid integer; caseid integer; label text; src text; target integer;
 BEGIN
- IF TG_TABLE_NAME='orders' THEN label := 'Заказ № ' || (NEW.id+1000); src := NEW.source; ELSE label:=NEW.part || ' ' || NEW.vehicle; src:=NEW.source; END IF;
+ IF TG_TABLE_NAME='orders' THEN label := 'Заказ № ' || (NEW.id+1000); src := NEW.source; ELSE
+   -- Оператор видит в карточке всё сразу: деталь, номер, донора и машину клиента. У старых заявок этих полей нет — останется прежний текст.
+   label:=concat_ws(' · ', NULLIF(NEW.part,''), 'OEM ' || NULLIF(to_jsonb(NEW)->>'oem',''), 'ID ' || NULLIF(to_jsonb(NEW)->>'product_id',''), 'с машины ' || NULLIF(to_jsonb(NEW)->>'donor',''), 'машина клиента: ' || NULLIF(NEW.vehicle,''), 'искали: ' || NULLIF(NULLIF(to_jsonb(NEW)->>'search_query',''),NEW.part)); src:=NEW.source; END IF;
  SELECT client_id INTO cid FROM crm_phone_aliases WHERE phone=crm_phone(NEW.phone);
  IF cid IS NULL THEN INSERT INTO crm_clients(phone,name) VALUES(crm_phone(NEW.phone),CASE WHEN TG_TABLE_NAME='orders' THEN to_jsonb(NEW)->>'name' ELSE '' END)
  ON CONFLICT(phone) DO UPDATE SET name=CASE WHEN crm_clients.name='' THEN EXCLUDED.name ELSE crm_clients.name END RETURNING id INTO cid;
  END IF;
  IF TG_TABLE_NAME='orders' THEN
-   SELECT id INTO caseid FROM crm_cases WHERE order_id=NEW.id;
+   -- П14: заказ, созданный из обращения, привязывается именно к нему, а не к последнему открытому.
+   target := NULLIF(to_jsonb(NEW)->>'crm_case_id','')::integer;
+   IF target IS NOT NULL AND EXISTS(SELECT 1 FROM crm_cases WHERE id=target) THEN
+     caseid := target; SELECT client_id INTO cid FROM crm_cases WHERE id=target;
+     UPDATE crm_cases SET order_id=NEW.id,updated_at=now() WHERE id=caseid AND order_id IS DISTINCT FROM NEW.id;
+   ELSE SELECT id INTO caseid FROM crm_cases WHERE order_id=NEW.id; END IF;
  ELSE SELECT id INTO caseid FROM crm_cases WHERE inquiry_id=NEW.id; END IF;
  IF caseid IS NULL THEN
    SELECT id INTO caseid FROM crm_cases WHERE client_id=cid AND stage NOT IN ('issued','refused') AND
-    CASE WHEN TG_TABLE_NAME='orders' THEN order_id IS NULL ELSE inquiry_id IS NULL END ORDER BY updated_at DESC LIMIT 1 FOR UPDATE;
+    CASE WHEN TG_TABLE_NAME='orders' THEN order_id IS NULL ELSE inquiry_id IS NULL END
+    AND (src NOT IN ('buyout','service') OR source=src) ORDER BY updated_at DESC LIMIT 1 FOR UPDATE;
    IF caseid IS NULL THEN INSERT INTO crm_cases(client_id,need,source) VALUES(cid,label,src) RETURNING id INTO caseid; END IF;
    IF TG_TABLE_NAME='orders' THEN UPDATE crm_cases SET order_id=NEW.id,updated_at=now() WHERE id=caseid;
-   ELSE UPDATE crm_cases SET inquiry_id=NEW.id,updated_at=now() WHERE id=caseid; END IF;
+   ELSE UPDATE crm_cases SET inquiry_id=NEW.id,updated_at=now(),
+     -- П14: деталь из заявки «Узнать цену» сразу выбрана в обращении: оператор её не ищет заново.
+     product_ids=CASE WHEN NULLIF(to_jsonb(NEW)->>'product_id','') IS NULL OR (to_jsonb(NEW)->>'product_id')=ANY(product_ids) THEN product_ids ELSE product_ids || (to_jsonb(NEW)->>'product_id') END
+     WHERE id=caseid; END IF;
  END IF;
  IF TG_OP='INSERT' OR (TG_TABLE_NAME='orders' AND to_jsonb(OLD)->>'status' IS DISTINCT FROM to_jsonb(NEW)->>'status') THEN
    INSERT INTO crm_events(client_id,case_id,actor,title,detail) VALUES(cid,caseid,'Система',label,COALESCE(to_jsonb(NEW)->>'status','new'));
@@ -124,3 +144,272 @@ DROP TRIGGER IF EXISTS stock_crm ON catalog_products;
 CREATE TRIGGER stock_crm AFTER INSERT OR UPDATE OF stock ON catalog_products FOR EACH ROW EXECUTE FUNCTION stock_capture();
 UPDATE orders SET status=status WHERE NOT EXISTS(SELECT 1 FROM crm_cases WHERE order_id=orders.id);
 UPDATE inquiries SET status=status WHERE NOT EXISTS(SELECT 1 FROM crm_cases WHERE inquiry_id=inquiries.id);
+
+-- П10: версия общих данных витрины. Сайт держит в памяти настройки, категории, рейтинги, баннеры и
+-- справочники и перечитывает их, только когда версия выросла. Версию поднимает триггер на любое
+-- изменение этих таблиц — из админки, Telegram-бота, импорта или ручного SQL, — поэтому кэш
+-- не может пропустить правку. Заказы, сессии, журнал и показы рекламы сюда не входят.
+CREATE TABLE IF NOT EXISTS cache_versions (
+  key text PRIMARY KEY,
+  version bigint NOT NULL DEFAULT 0
+);
+INSERT INTO cache_versions (key) VALUES ('storefront') ON CONFLICT (key) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION bump_storefront_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE cache_versions SET version = version + 1 WHERE key = 'storefront';
+  RETURN NULL;
+END $$;
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['settings','catalog_products','part_offers','ref_categories','ref_category_redirects','ref_part_types',
+    'ref_makes','ref_models','ref_generations','ref_brands','donors','site_pages','product_redirects','ref_attr_templates',
+    'part_fitments','ref_related_categories','news_articles','product_reviews','ad_banners','ad_slot_settings','vacancies'] LOOP
+    IF to_regclass(t) IS NOT NULL THEN
+      EXECUTE format('DROP TRIGGER IF EXISTS storefront_version ON %I', t);
+      EXECUTE format('CREATE TRIGGER storefront_version AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION bump_storefront_version()', t);
+    END IF;
+  END LOOP;
+END $$;
+
+-- П11: поиск по подстроке в заказах и CRM. ILIKE '%…%' без индекса читает таблицу целиком;
+-- trigram-индексы (pg_trgm) находят совпадения по индексу. pg_trgm — доверенное расширение
+-- (PostgreSQL 13+), его может включить владелец базы без прав суперпользователя.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+-- Класс операторов берётся из схемы, где установлено расширение (на Supabase это schema extensions).
+DO $$
+DECLARE ext text;
+BEGIN
+  SELECT n.nspname INTO ext FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm';
+  EXECUTE format('CREATE INDEX IF NOT EXISTS orders_name_trgm ON orders USING gin (name %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS orders_phone_trgm ON orders USING gin (phone %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS order_items_name_trgm ON order_items USING gin (name %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS crm_clients_name_trgm ON crm_clients USING gin (name %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS crm_clients_phone_trgm ON crm_clients USING gin (phone %I.gin_trgm_ops)', ext);
+  EXECUTE format('CREATE INDEX IF NOT EXISTS crm_clients_tags_trgm ON crm_clients USING gin (tags %I.gin_trgm_ops)', ext);
+END $$;
+
+-- П12 · деньги. Каждый рубль, вошедший и вышедший, — отдельная строка.
+-- Расход хранит сумму в руб. ПМР И исходную сумму, валюту и курс на дату ввода:
+-- смена курса в настройках прошлые расходы не пересчитывает. Правка не перезаписывает
+-- молча — в expense_history остаётся снимок «до» и «после», кто и когда.
+CREATE TABLE IF NOT EXISTS expenses (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  category text NOT NULL CHECK (category IN ('donor_purchase','donor_delivery','dismantling','supplies','rent','ads','other')),
+  amount_rub integer NOT NULL CHECK (amount_rub >= 0),
+  amount numeric(14,2) NOT NULL CHECK (amount >= 0),
+  currency text NOT NULL CHECK (currency IN ('RUB','USD','EUR','MDL')),
+  rate numeric(12,4) NOT NULL CHECK (rate > 0),
+  spent_on date NOT NULL,
+  donor_id text REFERENCES donors (id) ON DELETE SET NULL,
+  note text NOT NULL DEFAULT '',
+  voided boolean NOT NULL DEFAULT false,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  version integer NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS expenses_spent ON expenses (spent_on DESC, id DESC);
+CREATE INDEX IF NOT EXISTS expenses_donor ON expenses (donor_id) WHERE donor_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS expense_history (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  expense_id integer NOT NULL REFERENCES expenses (id) ON DELETE CASCADE,
+  action text NOT NULL CHECK (action IN ('created','edited','voided')),
+  snapshot jsonb NOT NULL,
+  actor_name text NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS expense_history_expense ON expense_history (expense_id, id);
+
+-- Поступления и возвраты денег. Сумма со знаком: продажа «+», возврат и отмена продажи «−».
+-- Отмена — обратная строка со ссылкой reverses_id, исходная строка не удаляется и не меняется.
+CREATE TABLE IF NOT EXISTS money_entries (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('order_sale','order_delivery','offline_sale','offline_undo','refund')),
+  amount_rub integer NOT NULL,
+  order_id integer REFERENCES orders (id) ON DELETE SET NULL,
+  product_id text,
+  stock_move_id integer,
+  return_id integer,
+  reverses_id bigint REFERENCES money_entries (id),
+  actor_name text NOT NULL,
+  note text NOT NULL DEFAULT '',
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS money_entries_at ON money_entries (at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS money_entries_product ON money_entries (product_id) WHERE product_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS money_entries_order ON money_entries (order_id) WHERE order_id IS NOT NULL;
+-- Защита от двойного поступления: одна строка выручки на позицию заказа, одна — на доставку,
+-- одна — на офлайн-продажу, одна отмена на строку, один возврат на решение по возврату.
+CREATE UNIQUE INDEX IF NOT EXISTS money_order_sale_once ON money_entries (order_id, product_id) WHERE kind = 'order_sale';
+CREATE UNIQUE INDEX IF NOT EXISTS money_order_delivery_once ON money_entries (order_id) WHERE kind = 'order_delivery';
+CREATE UNIQUE INDEX IF NOT EXISTS money_offline_once ON money_entries (stock_move_id) WHERE kind = 'offline_sale';
+CREATE UNIQUE INDEX IF NOT EXISTS money_reverse_once ON money_entries (reverses_id) WHERE reverses_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS money_return_once ON money_entries (return_id) WHERE return_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS money_order_refund_once ON money_entries (order_id, COALESCE(product_id, '')) WHERE kind = 'refund' AND return_id IS NULL;
+
+-- Старые записи: выданные (и потом возвращённые) заказы получают строки выручки на дату выдачи,
+-- возвращённые — строку возврата на дату возврата, решения по возврату с суммой — свою строку.
+-- Повторный прогон ничего не дублирует (уникальные индексы выше + ON CONFLICT DO NOTHING).
+-- Старые офлайн-продажи не переносятся: цена продажи тогда не записывалась (см. отчёт П12).
+INSERT INTO money_entries (kind, amount_rub, order_id, product_id, actor_name, note, at)
+  SELECT 'order_sale', i.unit_price_mdl * i.quantity, o.id, i.product_id, 'перенос П12', 'Выдача заказа (перенесено из старых записей)', COALESCE(o.issued_at, o.created_at)::timestamptz
+  FROM orders o JOIN order_items i ON i.order_id = o.id
+  WHERE o.status IN ('issued', 'returned') AND o.issued_at IS NOT NULL
+  ON CONFLICT DO NOTHING;
+INSERT INTO money_entries (kind, amount_rub, order_id, actor_name, note, at)
+  SELECT 'order_delivery', o.delivery_cost_mdl, o.id, 'перенос П12', 'Доставка (перенесено из старых записей)', o.issued_at::timestamptz
+  FROM orders o WHERE o.status IN ('issued', 'returned') AND o.issued_at IS NOT NULL AND o.delivery_cost_mdl > 0
+  ON CONFLICT DO NOTHING;
+INSERT INTO money_entries (kind, amount_rub, order_id, return_id, product_id, actor_name, note, at)
+  SELECT 'refund', -r.amount_mdl, r.order_id, r.id, r.product_id, 'перенос П12', 'Возврат по решению (перенесено из старых записей)', r.at::timestamptz
+  FROM order_returns r JOIN orders o ON o.id = r.order_id
+  WHERE r.amount_mdl > 0 AND o.issued_at IS NOT NULL
+  ON CONFLICT DO NOTHING;
+INSERT INTO money_entries (kind, amount_rub, order_id, actor_name, note, at)
+  SELECT 'refund', -(sales.total + COALESCE(refunds.total, 0)), o.id, 'перенос П12', 'Возврат заказа (перенесено из старых записей)',
+    COALESCE((SELECT MAX(h.at) FROM order_status_history h WHERE h.order_id = o.id AND h.to_status = 'returned'), o.issued_at)::timestamptz
+  FROM orders o
+  JOIN LATERAL (SELECT COALESCE(SUM(amount_rub), 0) AS total FROM money_entries m WHERE m.order_id = o.id AND m.kind IN ('order_sale','order_delivery')) sales ON true
+  LEFT JOIN LATERAL (SELECT SUM(amount_rub) AS total FROM money_entries m WHERE m.order_id = o.id AND m.kind = 'refund') refunds ON true
+  WHERE o.status = 'returned' AND o.issued_at IS NOT NULL AND sales.total + COALESCE(refunds.total, 0) > 0
+  ON CONFLICT DO NOTHING;
+
+-- П13 · доставка без тарифов по зонам: оператор после разговора пишет способ, стоимость, дату и время.
+-- message_sent_at — когда оператор подтвердил, что сообщение клиенту отправлено (само открытие Viber этого не значит).
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_way text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_at text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS message_sent_at text;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS message_sent_status text;
+-- Самовывоз — доставка 0 без вопроса: у старых заказов самовывоза стоимость считается согласованной.
+UPDATE orders SET delivery_cost_agreed = true WHERE delivery_method = 'pickup' AND delivery_cost_agreed IS NULL AND delivery_cost_mdl = 0;
+
+-- П14 · ссылки «обращение ↔ заказ» и детали обращения для старых записей.
+UPDATE orders o SET crm_case_id = k.id FROM crm_cases k WHERE k.order_id = o.id AND o.crm_case_id IS NULL;
+UPDATE crm_cases k SET product_ids = ARRAY[i.product_id] FROM inquiries i
+  WHERE i.id = k.inquiry_id AND NULLIF(i.product_id, '') IS NOT NULL AND k.product_ids = '{}';
+-- Старое «Предложение отправлено» ставилось уже при подготовке текста. Время отправки у таких
+-- записей неизвестно: offer_sent_at остаётся пустым, этап не трогаем.
+CREATE INDEX IF NOT EXISTS crm_cases_open ON crm_cases (stage, updated_at) WHERE stage NOT IN ('issued','refused');
+
+-- П15 · род типа детали для названия: «Зеркало левое», «Фара левая», «Фонарь левый».
+-- NULL — род угадывается по названию (старые типы); владелец может поправить в справочнике.
+ALTER TABLE ref_part_types ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE ref_part_types DROP CONSTRAINT IF EXISTS ref_part_types_gender_check;
+ALTER TABLE ref_part_types ADD CONSTRAINT ref_part_types_gender_check CHECK (gender IS NULL OR gender IN ('m','f','n','pl'));
+
+-- П15 · цена детали в любой валюте: price_mdl остаётся ценой в руб. ПМР (по ней продаёт сайт),
+-- рядом — как её ввели: исходная сумма, валюта и курс. История цены — отдельной таблицей.
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_amount numeric(14,2);
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_currency text;
+ALTER TABLE catalog_products ADD COLUMN IF NOT EXISTS price_rate numeric(12,4);
+CREATE TABLE IF NOT EXISTS part_price_history (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id text NOT NULL,
+  price_rub integer,
+  amount numeric(14,2),
+  currency text NOT NULL DEFAULT 'RUB' CHECK (currency IN ('RUB','USD','EUR','MDL')),
+  rate numeric(12,4),
+  actor_name text NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS part_price_history_product ON part_price_history (product_id, at DESC);
+-- Офлайн-продажа тоже может быть в валюте: сумма в руб. ПМР в amount_rub, исходная — рядом.
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS amount numeric(14,2);
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS currency text;
+ALTER TABLE money_entries ADD COLUMN IF NOT EXISTS rate numeric(12,4);
+
+-- П16 · статья: подпись к фото в тексте и связанная машина-донор (выбираются поиском, а не вводом ID).
+ALTER TABLE news_articles ADD COLUMN IF NOT EXISTS inline_caption text NOT NULL DEFAULT '';
+ALTER TABLE news_articles ADD COLUMN IF NOT EXISTS donor_id text;
+-- П16 · вакансия по полям: чем занимается, требования, что даём, зарплата (сумма, вилка или «на собеседовании»),
+-- как откликнуться. Старые вакансии сохраняют текст в description — он показывается, пока поля пусты.
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS duties text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS requirements text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS benefits text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_kind text NOT NULL DEFAULT '';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_from integer;
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS salary_to integer;
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS apply_ways text[] NOT NULL DEFAULT '{form,phone,viber}';
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE vacancies DROP CONSTRAINT IF EXISTS vacancies_salary_kind_check;
+ALTER TABLE vacancies ADD CONSTRAINT vacancies_salary_kind_check CHECK (salary_kind IN ('','amount','range','interview'));
+ALTER TABLE vacancy_applications ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+-- Два черновика (закрыты, не видны на сайте): обязанности заполнены, условия — пустые, их заполняет владелец.
+INSERT INTO vacancies (title, duties, requirements, benefits, schedule, location, is_open, description)
+SELECT 'Кладовщик на склад запчастей',
+  E'Приёмка деталей с разборки: осмотр, фото, бирка с артикулом.\nРазмещение по полкам и учёт места хранения.\nПодбор и выдача деталей по заказам, упаковка для отправки.\nИнвентаризация и порядок на складе.',
+  '', '', '', 'Слободзея', false, ''
+WHERE NOT EXISTS (SELECT 1 FROM vacancies WHERE title = 'Кладовщик на склад запчастей');
+INSERT INTO vacancies (title, duties, requirements, benefits, schedule, location, is_open, description)
+SELECT 'Разборщик автомобилей',
+  E'Разборка автомобилей-доноров на запчасти по списку.\nАккуратный демонтаж узлов и агрегатов без повреждений.\nОчистка и первичная проверка снятых деталей.\nСортировка деталей и передача на склад с отметкой донора.',
+  '', '', '', 'Слободзея', false, ''
+WHERE NOT EXISTS (SELECT 1 FROM vacancies WHERE title = 'Разборщик автомобилей');
+
+-- П17 · план месяца: выручку на месяц вводит владелец.
+CREATE TABLE IF NOT EXISTS owner_plans (month text PRIMARY KEY CHECK (month ~ '^\d{4}-\d{2}$'), revenue_plan integer NOT NULL CHECK (revenue_plan >= 0), updated_at timestamptz NOT NULL DEFAULT now(), actor_name text NOT NULL DEFAULT '');
+
+-- П18. Метка демонабора. Её создавал только демо-скрипт, а витрина фильтрует по ней (notDemo):
+-- на чистой боевой базе без этой колонки сайт отдавал 500. Добавление безопасно для старых записей.
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['ad_banners','catalog_products','crm_cases','crm_clients','crm_events','crm_tasks','donors','inquiries','news_articles','orders','product_reviews','ref_categories','ref_generations','ref_makes','ref_models','ref_part_types','search_misses','staff_users','vacancies','vacancy_applications'] LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS demo_tag text', t);
+    END IF;
+  END LOOP;
+END $$;
+
+-- П19. Старые адреса деталей. Адрес детали теперь собирается из названия и OEM
+-- (/products/tormoznoy-disk-…-w212-2013-a2124210912). Прежний slug и id ведут сюда постоянным 301.
+CREATE TABLE IF NOT EXISTS product_slug_history (
+  slug text PRIMARY KEY,
+  product_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS product_slug_history_product ON product_slug_history(product_id);
+
+-- П19. Источник перехода в заказе и заявке: utm, gclid, сайт-источник, страница входа.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS traffic_source jsonb;
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS traffic_source jsonb;
+-- П20. Выкуп: обращение и приватные фотографии хранятся в одной базе/бэкапе.
+ALTER TABLE inquiries DROP CONSTRAINT IF EXISTS inquiries_source_check;
+ALTER TABLE inquiries ADD CONSTRAINT inquiries_source_check CHECK (source IN ('expert','catalog','buyout','service'));
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS buyout_data jsonb;
+ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS service_ready integer NOT NULL DEFAULT 0;
+ALTER TABLE ref_categories ADD COLUMN IF NOT EXISTS seo_text text NOT NULL DEFAULT '';
+ALTER TABLE ref_generations ADD COLUMN IF NOT EXISTS seo_text text NOT NULL DEFAULT '';
+ALTER TABLE ref_brands ADD COLUMN IF NOT EXISTS seo_text text NOT NULL DEFAULT '';
+INSERT INTO ref_attr_templates(id,key,label_ru,label_ro,kind,filterable,sort_order)
+VALUES ('p20-engine-code','engine_code','Код двигателя','Cod motor','text',true,80),
+       ('p20-transmission-code','transmission_code','Код коробки передач','Cod cutie de viteze','text',true,81)
+ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS inquiry_photos (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  inquiry_id integer NOT NULL REFERENCES inquiries(id) ON DELETE CASCADE,
+  position integer NOT NULL CHECK (position BETWEEN 1 AND 5),
+  image bytea NOT NULL CHECK (octet_length(image) <= 300000),
+  UNIQUE(inquiry_id,position)
+);
+
+-- П19. Дата изменения детали и донора — для lastmod в карте сайта. Заполняется один раз из created_at,
+-- дальше её ставит триггер при любом изменении записи (продажа, правка цены, фото).
+CREATE OR REPLACE FUNCTION naa_touch_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN NEW.updated_at := now(); RETURN NEW; END $$;
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['catalog_products','donors'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=t AND column_name='updated_at') THEN
+      EXECUTE format('ALTER TABLE %I ADD COLUMN updated_at timestamptz', t);
+      EXECUTE format($q$UPDATE %I SET updated_at = COALESCE(NULLIF(created_at, '')::timestamptz, now())$q$, t);
+      EXECUTE format('ALTER TABLE %I ALTER COLUMN updated_at SET DEFAULT now()', t);
+    END IF;
+    EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I', t || '_touch', t);
+    EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION naa_touch_updated_at()', t || '_touch', t);
+  END LOOP;
+END $$;

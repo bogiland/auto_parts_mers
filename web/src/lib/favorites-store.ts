@@ -1,6 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useContext, useSyncExternalStore } from "react";
+
+import { StoreSeedContext } from "@/components/layout/StoreSeed";
+import { favoritesCookie, serializeFavorites, writeCookie } from "@/lib/store-cookies";
 
 const key = "naa:favorites:v1";
 const empty: readonly string[] = [];
@@ -26,7 +29,9 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   if (!initialized && typeof window !== "undefined") {
     initialized = true;
-    publish(read());
+    const ids = read();
+    writeCookie(favoritesCookie, serializeFavorites(ids));
+    publish(ids);
     window.addEventListener("storage", (event) => {
       if (event.key === key || event.key === null) publish(read());
     });
@@ -35,12 +40,15 @@ function subscribe(listener: () => void) {
 }
 
 export function useFavorites() {
-  return useSyncExternalStore(subscribe, () => current, () => empty);
+  // Серверный снимок — избранное из куки (П10): сердечки сразу закрашены, без мигания.
+  const seed = useContext(StoreSeedContext);
+  return useSyncExternalStore(subscribe, () => current, () => seed?.favorites ?? empty);
 }
 
 export function toggleFavorite(id: string) {
   const ids = read();
   const next = ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+  writeCookie(favoritesCookie, serializeFavorites(next));
   try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* Keep the current tab responsive if storage is unavailable. */ }
   publish(next);
 }
