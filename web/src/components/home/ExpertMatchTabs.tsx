@@ -1,7 +1,7 @@
 "use client";
 
 // Клиентский компонент: заявка эксперту отправляется без перезагрузки.
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { type FormEvent, useState } from "react";
 
 import { PhoneInput } from "@/components/forms/PhoneInput";

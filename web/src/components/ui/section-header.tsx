@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 
 interface SectionHeaderProps {

@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { ChevronDown, Clock3, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -49,8 +49,9 @@ export async function SiteFooter() {
   ]);
   // Отзывы — в подвале, только когда есть хоть один опубликованный: пустой раздел не показываем.
   const reviews = Number(published?.n ?? 0) > 0 ? [{ label: "Отзывы", href: "/reviews" }] : [];
-  const company = [...companyLinks.filter((link) => link.href !== "/vacancies"), ...reviews];
-  const categories = categoryLinks.map(([label, href]) => ({ label, href }));
+  const company = [...companyLinks.filter((link) => link.href !== "/vacancies" && link.href !== "/buyout"), { label: "Выкуп авто на разборку", href: "/buyout" }, ...reviews];
+  const categories = [...categoryLinks.map(([label, href]) => ({ label, href })), { label: "Моторы и КПП в сборе", href: "/assemblies" }, { label: "Для Тирасполя", href: "/locations/tiraspol" }, { label: "Для Бендер", href: "/locations/bendery" }, { label: "Доставка в Кишинёв", href: "/locations/kishinev" }];
+  categories.push({ label: "Бренды деталей", href: "/brands" });
   const service = [{ label: "Реклама на сайте", href: "/advertising" }, ...companyLinks.filter((link) => link.href === "/vacancies")];
   const logo = <span className="relative block h-6 w-40 overflow-hidden"><Image alt="NAA.md" className="absolute top-1/2 h-auto w-full -translate-y-1/2" height={289} src="/images/brand/naa-logo-transparent.png" width={863} /></span>;
 

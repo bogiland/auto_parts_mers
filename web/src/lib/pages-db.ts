@@ -12,6 +12,7 @@ type Row = Record<string, string | number | null>;
 // Страницы из site-pages.seed.ts заводит npm run seed:site (П10), а не первый запрос к сайту.
 
 export type SitePage = {
+  serviceReady?: boolean;
   id: string; slug: string; titleRu: string; titleRo: string; bodyRu: string; bodyRo: string;
   image: string; seoTitle: string; seoDescription: string; visible: boolean; showContacts: boolean;
   placement: PagePlacement; inHeader: boolean; sortOrder: number; seeded: boolean;
@@ -26,6 +27,7 @@ export const placements: { id: PagePlacement; label: string }[] = [
 
 function toPage(row: Row): SitePage {
   return {
+    serviceReady: Number(row.service_ready) === 1,
     id: String(row.id), slug: String(row.slug), titleRu: String(row.title_ru), titleRo: String(row.title_ro),
     bodyRu: String(row.body_ru), bodyRo: String(row.body_ro), image: String(row.image),
     seoTitle: String(row.seo_title), seoDescription: String(row.seo_description),
@@ -80,9 +82,12 @@ return (await transaction(async () => {
   const inHeader = input.inHeader === true || input.inHeader === "on" ? 1 : 0;
   const showContacts = input.showContacts === true || input.showContacts === "on" ? 1 : 0;
   const visible = input.visible === false || input.visible === "off" ? 0 : 1;
+  const serviceReady = input.serviceReady === true && bodyRu.length > 0 ? 1 : 0;
+  if (input.serviceReady === true && (!bodyRu || !image)) throw new Error("Для публикации услуги добавьте текст и фотографию, проверенные владельцем.");
   if (id) {
     const result = (await legacyQuery.run<Row>("UPDATE site_pages SET title_ru=?,title_ro=?,body_ru=?,body_ro=?,image=?,seo_title=?,seo_description=?,show_contacts=?,placement=?,in_header=?,visible=? WHERE id=?", [titleRu, text(input.titleRo, 120), bodyRu, bodyRo, image, text(input.seoTitle, 180), text(input.seoDescription, 400), showContacts, placement, inHeader, visible, id]));
     if (!result.changes) throw new Error("Страница не найдена.");
+    await legacyQuery.run("UPDATE site_pages SET service_ready=? WHERE id=?", [serviceReady, id]);
     (await audit(actor, "Правка страницы сайта", `${id}: ${titleRu}`));
     return id;
   }
@@ -94,6 +99,7 @@ return (await transaction(async () => {
   (await legacyQuery.run<Row>(`INSERT INTO site_pages(id,slug,title_ru,title_ro,body_ru,body_ro,image,seo_title,seo_description,visible,show_contacts,placement,in_header,sort_order,seeded,created_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)`, [next, slug, titleRu, text(input.titleRo, 120), bodyRu, bodyRo, image, text(input.seoTitle, 180), text(input.seoDescription, 400), visible, showContacts, placement, inHeader, last + 10, new Date().toISOString()]));
   (await audit(actor, "Новая страница сайта", `/${slug}: ${titleRu}`));
+  await legacyQuery.run("UPDATE site_pages SET service_ready=? WHERE id=?", [serviceReady, next]);
   return next;
 
 }));

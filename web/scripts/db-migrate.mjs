@@ -36,6 +36,9 @@ await client.connect();
 try {
   await client.query(schema);
   await client.query(readFileSync(path.join("db", "operations.sql"), "utf8"));
+  // П19: адреса деталей из названия и OEM; старые — в историю для 301.
+  const { reslugProducts } = await import("./seo-slugs.mjs");
+  await reslugProducts(client);
   const { rows } = await client.query(
     "SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name",
   );

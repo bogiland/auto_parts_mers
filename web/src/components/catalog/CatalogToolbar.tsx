@@ -1,7 +1,8 @@
 "use client";
 
 import { Grid2X2, List, SlidersHorizontal } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useLocaleRouter as useRouter } from "@/components/ui/LocaleLink";
 
 type CatalogToolbarProps = {
   activeFilterCount: number;

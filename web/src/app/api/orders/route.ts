@@ -6,6 +6,7 @@ import { BodyTooLarge, bodyLimits, clientIp, logFailure, readJson, sameOriginReq
 import { allow, tooMany, windows } from "@/lib/rate-limit";
 import { humanFields, humanRefused, verifyHuman } from "@/lib/human-check";
 import { toInternational } from "@/lib/staff-db";
+import { readTrafficSource } from "@/lib/traffic-source";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
   // поэтому чужой заказ в кабинет попасть не может.
   const customer = await currentCustomer();
   const { guestId, fresh } = await readGuestId();
-  const owner = { customerId: customer?.id ?? null, guestId };
+  const owner = { customerId: customer?.id ?? null, guestId, trafficSource: readTrafficSource(request) };
 
   // Два независимых предела. По адресу — чтобы бот не завалил нас потоком заказов;
   // по номеру — чтобы тот же бот через разные адреса не засыпал один номер.

@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import type { Product } from "@/domain/catalog";
 import { PriceRequest } from "@/components/forms/PriceRequest";
 import { cartQuantity, setCartQuantity, useCart } from "@/lib/cart-store";

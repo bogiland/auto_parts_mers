@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronRight, Menu, Phone, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useEffect, useId, useState } from "react";
 import { categoryBasePath, categoryHref } from "@/data/directions.seed";
 import type { PublicCategory } from "@/lib/reference-db";

@@ -3,7 +3,7 @@
 
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, History, Minus, Pencil, Trash, Undo2, X } from "lucide-react";

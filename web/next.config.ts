@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 // Чек и кабинет содержат персональные данные: их нельзя класть в общий кэш,
 // а адрес с токеном не должен утекать в Referer при переходе по ссылке со страницы.
-const privatePaths = ["/receipt/:token*", "/account/:path*", "/order/s/:token*", "/ad-report/:token*"];
+const privatePaths = ["/:lang/receipt/:token*", "/:lang/account/:path*", "/:lang/order/s/:token*", "/:lang/ad-report/:token*"];
 
 const nextConfig: NextConfig = {
   // Отдельная папка сборки для локальной проверки рядом с работающим сервером (NAA_DIST_DIR=.next-qa).

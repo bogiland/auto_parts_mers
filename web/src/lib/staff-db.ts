@@ -252,9 +252,9 @@ export async function listOrders() {
   return (await many("SELECT id, token, status, delivery_title, total_mdl, created_at, phone, name FROM orders ORDER BY id DESC LIMIT 200"));
 }
 
-export type InquiryDetails = { productId?: string | null; oem?: string; donor?: string; query?: string };
+export type InquiryDetails = { productId?: string | null; oem?: string; donor?: string; query?: string; trafficSource?: import("@/lib/traffic-source").TrafficSource | null };
 
-export async function createInquiry(phone: string, part: string, vehicle: string, source: "expert" | "catalog", details: InquiryDetails = {}) {
+export async function createInquiry(phone: string, part: string, vehicle: string, source: "expert" | "catalog" | "buyout" | "service", details: InquiryDetails = {}) {
   const now = new Date().toISOString();
   // Номер хранится в одном виде, как его набрал бы оператор: +373…, без пробелов.
   const normalized = toInternational(phone) || normalizePhone(phone);
@@ -264,8 +264,8 @@ export async function createInquiry(phone: string, part: string, vehicle: string
   );
   if (Number(recent?.count ?? 0) >= 5) throw new Error("Попробуйте отправить заявку позже.");
   const created = await one<{ id: number }>(
-    "INSERT INTO inquiries (phone, part, vehicle, source, created_at, product_id, oem, donor, search_query) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
-    [normalized, part.trim(), vehicle.trim(), source, now, details.productId ?? null, (details.oem ?? "").trim(), (details.donor ?? "").trim(), (details.query ?? "").trim()],
+    "INSERT INTO inquiries (phone, part, vehicle, source, created_at, product_id, oem, donor, search_query, traffic_source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING id",
+    [normalized, part.trim(), vehicle.trim(), source, now, details.productId ?? null, (details.oem ?? "").trim(), (details.donor ?? "").trim(), (details.query ?? "").trim(), details.trafficSource ? JSON.stringify(details.trafficSource) : null],
   );
   return Number(created?.id);
 }
@@ -378,8 +378,10 @@ export async function updateSettings(actor: Staff, input: Record<string, unknown
     invoiceTitle: line(input.receiptInvoiceTitle, current.receipt.invoiceTitle, 200),
     fiscalNumber: line(input.receiptFiscalNumber, current.receipt.fiscalNumber, 60),
   };
+  // П19: название сайта в заголовках страниц. Пусто — берётся домен из адреса сайта.
+  const siteName = typeof input.siteName === "string" ? input.siteName.trim().slice(0, 40) : (current as { siteName?: string }).siteName ?? "";
   const next = {
-    ...current, pickupAddress: address.trim(), pickupHours, operatorHours,
+    ...current, siteName, pickupAddress: address.trim(), pickupHours, operatorHours,
     operatorStartHour: Number(operatorHours.slice(0, 2)),
     operatorEndHour: Number(operatorHours.split("-")[1]?.slice(0, 2)),
     rubPerMdl: rate,

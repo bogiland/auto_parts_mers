@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect } from "@/lib/locale-redirect";
 import { customerBySession, type Customer } from "@/lib/customer-db";
 
 // Кабинет покупателя и вход сотрудников — разные куки: вход в одно не даёт доступа к другому.

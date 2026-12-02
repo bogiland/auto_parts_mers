@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { guestCookie, guestCookieMaxAge, guestIdShape, newGuestId } from "@/lib/guest-cookie";
+import { defaultLocale, needsLocale } from "@/lib/locale";
+import { landingSource, trafficCookie } from "@/lib/traffic-source";
+import { productDestination } from "@/lib/seo-redirects";
 
 /**
  * Гостевая сессия выдаётся при обычном заходе на сайт, до оформления заказа.
@@ -9,7 +12,13 @@ import { guestCookie, guestCookieMaxAge, guestIdShape, newGuestId } from "@/lib/
  * идентификатор: ни телефона, ни имени, ни адреса.
  */
 /** Страницы с персональными данными: их нельзя класть ни в какой кэш. */
-const privatePath = /^\/(receipt|account|order\/s|ad-report)(\/|$)/;
+const privatePath = /^(\/(ru|ro))?\/(receipt|account|order\/s|ad-report)(\/|$)/;
+
+/**
+ * П19. Старые адреса без языка и переименованные разделы — постоянным 301 на новый адрес.
+ * Сайт ещё не в индексе, но ссылки уже разосланы в Viber и стоят в объявлениях.
+ */
+const renamed: Record<string, string> = { "/media": "/news" };
 
 /**
  * Правила содержимого.
@@ -46,13 +55,36 @@ const contentSecurityPolicy = [
  */
 const maxBodyBytes = 12_000_000;
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const bare = path.replace(/^\/(ru|ro)(?=\/|$)/, "") || "/";
+  const productAlias = /^(GET|HEAD)$/.test(request.method) ? /^\/products\/([^/]+)\/?$/.exec(bare)?.[1] : undefined;
+  let decodedAlias = productAlias;
+  try { if (productAlias) decodedAlias = decodeURIComponent(productAlias); } catch { decodedAlias = undefined; }
+  const destination = decodedAlias ? await productDestination(decodedAlias) : null;
+  const movedProduct = destination && destination !== productAlias ? `/products/${destination}` : null;
+  if (movedProduct || renamed[bare.replace(/\/$/, "")] || needsLocale(path)) {
+    const url = request.nextUrl.clone();
+    const lang = path.startsWith("/ro") ? "ro" : defaultLocale;
+    const target = movedProduct || renamed[bare.replace(/\/$/, "")] || bare;
+    url.pathname = `/${lang}${target === "/" ? "" : target}`;
+    return NextResponse.redirect(url, 301);
+  }
+
   const declared = Number(request.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > maxBodyBytes) {
     return new NextResponse(null, { status: 413, headers: { "Cache-Control": "no-store", Connection: "close" } });
   }
 
-  const response = NextResponse.next();
+  // П19: путь страницы — для canonical по умолчанию (layout читает его из заголовка запроса).
+  const forwarded = new Headers(request.headers);
+  forwarded.set("x-naa-path", path);
+  const response = NextResponse.next({ request: { headers: forwarded } });
+  if (request.method === "GET" && /^\/(ru|ro)(\/|$)/.test(path) && !request.cookies.has(trafficCookie)) {
+    response.cookies.set(trafficCookie, JSON.stringify(landingSource(request.nextUrl, request.headers.get("referer"))), {
+      httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/",
+    });
+  }
 
   // Общие заголовки для всех страниц и запросов.
   response.headers.set("X-Content-Type-Options", "nosniff");

@@ -1,7 +1,8 @@
 "use client";
 // Клиентский: доска обращений живёт в браузере — поиск детали по мере ввода, панель обращения, перетаскивание.
 
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CrmCase, CrmClient, CrmEvent, CrmPart, CrmTask } from "@/lib/crm";
@@ -308,6 +309,7 @@ function CasePanel({ item, busy, error, act, onClose, onClient, onStage, onRefus
       {!["issued", "refused"].includes(item.stage) && <button className="admin-ghost-button" disabled={busy} onClick={onRefuse} type="button">Отказ</button>}
     </div>
 
+    {Boolean(item.inquiry_photos?.length) && <section className="mt-4"><h3 className="text-block font-bold">Фотографии автомобиля</h3><div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3">{item.inquiry_photos?.map((photo) => <a className="relative aspect-[4/3] min-w-0 overflow-hidden rounded-ui" href={`/api/staff/inquiry-photo/${photo.id}`} key={photo.id} rel="noreferrer" target="_blank"><Image alt={`Фото автомобиля ${photo.position}`} className="object-cover" fill sizes="(min-width: 768px) 25vw, 50vw" src={`/api/staff/inquiry-photo/${photo.id}`} unoptimized /></a>)}</div></section>}
     <h3 className="text-block font-bold mt-4">Детали</h3>
     {item.parts.length ? <ul className="admin-list" data-case-parts>{item.parts.map((part) => <li className="admin-row" data-case-part={part.id} key={part.id}>
       <span>{part.name}<small className="admin-muted"> · {part.sku || "без артикула"} · {money(part.priceMdl)}{part.stock < 1 ? " · нет в наличии" : ""}{part.hidden ? " · скрыта с сайта" : ""}</small></span>

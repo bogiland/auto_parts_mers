@@ -115,7 +115,8 @@ BEGIN
  ELSE SELECT id INTO caseid FROM crm_cases WHERE inquiry_id=NEW.id; END IF;
  IF caseid IS NULL THEN
    SELECT id INTO caseid FROM crm_cases WHERE client_id=cid AND stage NOT IN ('issued','refused') AND
-    CASE WHEN TG_TABLE_NAME='orders' THEN order_id IS NULL ELSE inquiry_id IS NULL END ORDER BY updated_at DESC LIMIT 1 FOR UPDATE;
+    CASE WHEN TG_TABLE_NAME='orders' THEN order_id IS NULL ELSE inquiry_id IS NULL END
+    AND (src NOT IN ('buyout','service') OR source=src) ORDER BY updated_at DESC LIMIT 1 FOR UPDATE;
    IF caseid IS NULL THEN INSERT INTO crm_cases(client_id,need,source) VALUES(cid,label,src) RETURNING id INTO caseid; END IF;
    IF TG_TABLE_NAME='orders' THEN UPDATE crm_cases SET order_id=NEW.id,updated_at=now() WHERE id=caseid;
    ELSE UPDATE crm_cases SET inquiry_id=NEW.id,updated_at=now(),
@@ -360,5 +361,55 @@ BEGIN
     IF to_regclass('public.' || t) IS NOT NULL THEN
       EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS demo_tag text', t);
     END IF;
+  END LOOP;
+END $$;
+
+-- П19. Старые адреса деталей. Адрес детали теперь собирается из названия и OEM
+-- (/products/tormoznoy-disk-…-w212-2013-a2124210912). Прежний slug и id ведут сюда постоянным 301.
+CREATE TABLE IF NOT EXISTS product_slug_history (
+  slug text PRIMARY KEY,
+  product_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS product_slug_history_product ON product_slug_history(product_id);
+
+-- П19. Источник перехода в заказе и заявке: utm, gclid, сайт-источник, страница входа.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS traffic_source jsonb;
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS traffic_source jsonb;
+-- П20. Выкуп: обращение и приватные фотографии хранятся в одной базе/бэкапе.
+ALTER TABLE inquiries DROP CONSTRAINT IF EXISTS inquiries_source_check;
+ALTER TABLE inquiries ADD CONSTRAINT inquiries_source_check CHECK (source IN ('expert','catalog','buyout','service'));
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS buyout_data jsonb;
+ALTER TABLE site_pages ADD COLUMN IF NOT EXISTS service_ready integer NOT NULL DEFAULT 0;
+ALTER TABLE ref_categories ADD COLUMN IF NOT EXISTS seo_text text NOT NULL DEFAULT '';
+ALTER TABLE ref_generations ADD COLUMN IF NOT EXISTS seo_text text NOT NULL DEFAULT '';
+ALTER TABLE ref_brands ADD COLUMN IF NOT EXISTS seo_text text NOT NULL DEFAULT '';
+INSERT INTO ref_attr_templates(id,key,label_ru,label_ro,kind,filterable,sort_order)
+VALUES ('p20-engine-code','engine_code','Код двигателя','Cod motor','text',true,80),
+       ('p20-transmission-code','transmission_code','Код коробки передач','Cod cutie de viteze','text',true,81)
+ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS inquiry_photos (
+  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  inquiry_id integer NOT NULL REFERENCES inquiries(id) ON DELETE CASCADE,
+  position integer NOT NULL CHECK (position BETWEEN 1 AND 5),
+  image bytea NOT NULL CHECK (octet_length(image) <= 300000),
+  UNIQUE(inquiry_id,position)
+);
+
+-- П19. Дата изменения детали и донора — для lastmod в карте сайта. Заполняется один раз из created_at,
+-- дальше её ставит триггер при любом изменении записи (продажа, правка цены, фото).
+CREATE OR REPLACE FUNCTION naa_touch_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN NEW.updated_at := now(); RETURN NEW; END $$;
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['catalog_products','donors'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=t AND column_name='updated_at') THEN
+      EXECUTE format('ALTER TABLE %I ADD COLUMN updated_at timestamptz', t);
+      EXECUTE format($q$UPDATE %I SET updated_at = COALESCE(NULLIF(created_at, '')::timestamptz, now())$q$, t);
+      EXECUTE format('ALTER TABLE %I ALTER COLUMN updated_at SET DEFAULT now()', t);
+    END IF;
+    EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I', t || '_touch', t);
+    EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION naa_touch_updated_at()', t || '_touch', t);
   END LOOP;
 END $$;

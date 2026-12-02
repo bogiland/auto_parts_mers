@@ -2,7 +2,7 @@
 
 import { ChevronRight, type LucideIcon, Battery, CircleDot, Cog, Disc3, Grid2X2, Wrench } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useEffect, useRef, useState } from "react";
 
 import { categoryTabs, homeCategories, type HomeCategoryTab } from "@/lib/data/home-categories";

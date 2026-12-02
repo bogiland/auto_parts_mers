@@ -1,5 +1,5 @@
 import { ChevronRight, LayoutGrid } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 
 import { CategoryIcon, MercedesIcon } from "@/components/catalog/category-icon";
 import { categoryPathSlug } from "@/data/directions.seed";

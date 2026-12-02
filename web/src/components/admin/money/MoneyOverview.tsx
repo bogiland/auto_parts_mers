@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { expenseCategories, listEntries, moneyTotals } from "@/lib/money-db";
 import { moneySummary } from "@/lib/staff-db";
 import { formatRub } from "@/lib/money";

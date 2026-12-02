@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 
 const url = process.argv[2] || "http://localhost:3000/";
+const shotPrefix = (process.env.QA_PREFIX || "home").replace(/[^a-z0-9-]/gi, "");
 const widths = [360, 390, 768, 1024, 1280, 1440];
 mkdirSync("qa/shots", { recursive: true });
 
@@ -77,7 +78,7 @@ for (const width of widths) {
 
   if (overflow || report.offenders.length || badWeights.length) failed = true;
 
-  await page.screenshot({ path: `qa/shots/home-${width}.png`, fullPage: true });
+  await page.screenshot({ path: `qa/shots/${shotPrefix}-${width}.png`, fullPage: true });
   await page.close();
 }
 

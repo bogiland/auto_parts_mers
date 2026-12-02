@@ -607,7 +607,7 @@ function snapshot(order: OrderDetail, settings: CheckoutSettings, actor: Staff, 
     number: order.number, createdAt: order.createdAt, issuedAt: null, madeAt: now(), madeBy: actor.name,
     header: settings.receipt.header, requisites: settings.receipt.requisites, signature: settings.receipt.signature,
     warranty: settings.receipt.warranty, invoiceTitle: settings.receipt.invoiceTitle, fiscalNumber: settings.receipt.fiscalNumber,
-    phonePmr: settings.phones.pmr, phoneMoldova: settings.phones.moldova, statusUrl: `${origin}/order/s/${order.token}`,
+    phonePmr: settings.phones.pmr, phoneMoldova: settings.phones.moldova, statusUrl: `${origin}/ru/order/s/${order.token}`,
     deliveryTitle: order.deliveryTitle, paymentTitle: order.paymentTitle, address: order.address,
     clientName: order.name, clientPhone: order.phone, restricted: order.restricted, againstAdvice: order.againstAdvice,
     items: order.items.map((item) => ({ name: item.name, sku: item.sku, condition: conditionLabel(item.condition), quantity: item.quantity, priceMdl: item.unitPriceMdl, priceRub: item.unitPriceRub })),
@@ -721,7 +721,7 @@ const money = (value: number) => `${value.toLocaleString("ru-RU")} руб.`;
 export function messageTemplates(order: OrderDetail, settings: CheckoutSettings, origin = "") {
   const total = order.totalMdl + order.deliveryCostMdl;
   // П13: ссылка на чек сразу в тексте — оператор отправляет одно сообщение, а не два.
-  const receiptUrl = order.receiptToken && origin ? `${origin}/receipt/${order.receiptToken}` : "";
+  const receiptUrl = order.receiptToken && origin ? `${origin}/ru/receipt/${order.receiptToken}` : "";
   const plan = order.deliveryWay ? `${deliveryWayLabel(order.deliveryWay)}${order.deliveryAt ? `, ${order.deliveryAt}` : ""}` : "";
   const items = order.items.map((item) => `${item.name} × ${item.quantity}`).join("; ");
   const totalRu = order.deliveryCostAgreed ? `Итого ${money(total)}` : `Детали ${money(order.totalMdl)}, стоимость доставки уточняется`;

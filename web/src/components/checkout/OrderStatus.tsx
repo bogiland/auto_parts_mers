@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import type { OrderResult } from "@/lib/checkout-db";
 import { formatRub } from "@/lib/money";
 import { OrderPickup } from "./OrderPickup";

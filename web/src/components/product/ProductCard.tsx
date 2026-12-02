@@ -3,9 +3,9 @@
 import { CartControl } from "@/components/cart/CartControl";
 import { FavoriteButton } from "@/components/favorites/FavoriteButton";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 
-import type { Product } from "@/domain/catalog";
+import { productPath, type Product } from "@/domain/catalog";
 import { availabilityNote, compatibilityNote } from "@/lib/product-notes";
 
 type ProductCardProps = {
@@ -36,7 +36,7 @@ export function ProductCard({ carDonorIds, className = "", discount = false, pro
   return (
     <article className={`flex h-full min-w-0 flex-col rounded-ui bg-white p-3 transition-shadow hover:shadow-card-hover ${className}`}>
       <div className="relative aspect-square min-w-0">
-        <Link aria-label={product.name} className="absolute inset-0" href={`/products/${product.id}`}>
+        <Link aria-label={product.name} className="absolute inset-0" href={productPath(product)}>
           <Image alt={image.alt} className="object-contain" fill sizes="(min-width: 1200px) 16.666vw, (min-width: 768px) 33.333vw, 50vw" src={image.url} />
         </Link>
         <FavoriteButton className="absolute -right-2 -top-2 h-11 w-11" id={product.id} name={product.name} />
@@ -49,7 +49,7 @@ export function ProductCard({ carDonorIds, className = "", discount = false, pro
       <p className="mt-1 break-words text-meta text-ink-2" data-card-sku>{[product.brand, product.sku].filter(Boolean).join(" · ")}</p>
       {product.donor ? <p className="truncate text-meta text-ink-2">С машины: {product.donor}</p> : null}
       {compatibility ? <p className={`text-meta ${compatibility.startsWith("Снята") ? "text-success" : "text-ink-2"}`}>{compatibility}</p> : null}
-      <h3 className="mt-1 line-clamp-2 min-h-10 text-nav font-bold text-ink">{product.name}</h3>
+      <p className="mt-1 line-clamp-2 min-h-10 text-nav font-bold text-ink">{product.name}</p>
       {product.reviewCount>0&&<p className="text-meta text-ink-2 mt-2">★ {product.rating.toFixed(1)} · {product.reviewCount} отзывов</p>}
       <div className="mt-auto pt-2">
         <CartControl className="w-full" product={product} />

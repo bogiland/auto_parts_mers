@@ -1,5 +1,5 @@
 import { Headphones } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 
 import { categoriesForDirection, categoryPathSlug, type DirectionHomeDefinition } from "@/data/directions.seed";
 import type { Category, HomepageData } from "@/domain/catalog";
@@ -26,7 +26,7 @@ export function DirectionHome({ direction, homepage, ownCategories, makes = [], 
       {/* Бренд детали — это производитель: Bosch, Zimmermann, Castrol. Раньше в этом блоке
           у легковых стояли марки машин, и ссылки вели на пустые страницы вроде /catalog/legkovye/audi.
           Марка машины теперь живёт только в подборе выше. */}
-      {brandList.length ? <section className="rounded-ui bg-white p-4 desktop:p-6"><SectionHeader href={`/catalog/${direction.slug}/brands`} linkText="Все марки авто" title="Бренды деталей" /><div className="grid grid-cols-2 gap-4 md:grid-cols-4 desktop:grid-cols-5">{brandList.map((brand) => <Link className="flex min-h-11 items-center text-body font-bold text-ink-2 hover:text-accent" href={`/catalog/${direction.slug}/all?brand=${encodeURIComponent(brand)}`} key={brand}>{brand}</Link>)}</div></section> : null}
+      {brandList.length ? <section className="rounded-ui bg-white p-4 desktop:p-6"><SectionHeader href={`/catalog/${direction.slug}/brands`} linkText="Все бренды" title="Бренды деталей" /><div className="grid grid-cols-2 gap-4 md:grid-cols-4 desktop:grid-cols-5">{brandList.map((brand) => <Link className="flex min-h-11 items-center text-body font-bold text-ink-2 hover:text-accent" href={`/catalog/${direction.slug}/all?brand=${encodeURIComponent(brand)}`} key={brand}>{brand}</Link>)}</div></section> : null}
       <section className="rounded-ui bg-white p-4 desktop:p-6 popular-categories direction-categories"><SectionHeader href={`/catalog/${direction.slug}/categories`} linkText="Все категории" title="Категории направления" /><div className="category-grid">{categories.map((category) => <CategoryCard basePath={`/catalog/${direction.slug}`} category={category} key={category.id} pathSlug={ownCategories?.length ? category.slug : categoryPathSlug(category.slug)} />)}</div></section>
       <section className="rounded-ui bg-white p-4 desktop:p-6 popular-products direction-products"><SectionHeader href={`/catalog/${direction.slug}/all`} linkText="Смотреть каталог" title="Популярное в направлении" /><ProductRail products={products} /></section>
       <section className="direction-seo" aria-labelledby="direction-seo-title"><h2 id="direction-seo-title">{direction.name}: ассортимент, подбор и доставка</h2><div><p>В каталоге собраны востребованные запчасти и расходники. Поиск можно начать с артикула, марки и модели автомобиля.</p><p>Если деталь требует проверки совместимости, оставьте заявку: специалист сверит параметры автомобиля и предложения поставщиков.</p></div></section>

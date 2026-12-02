@@ -11,7 +11,7 @@ export const refusals = ["нет на складе","дорого","купил �
 export type CrmClient = { id:number; phone:string; name:string; email:string; telegram_username:string; kind:string; discount:number; tags:string; notes:string; vehicles:string; purchases:number; orders:number };
 /** П14: деталь, выбранная в обращении. */
 export type CrmPart = { id:string; name:string; sku:string; priceMdl:number|null; stock:number; hidden:boolean };
-export type CrmCase = { id:number; client_id:number; name:string; phone:string; need:string; source:string; stage:string; refusal:string; owner_id:number|null; owner_name:string|null; order_id:number|null; order_status:string|null; inquiry_id:number|null; created_at:string; updated_at:string; version:number; next_task:string|null; due_at:string|null; product_ids:string[]; parts:CrmPart[]; offer_text:string; offer_prepared_at:string|null; offer_sent_at:string|null; offer_channel:string };
+export type CrmCase = { inquiry_photos?: { id:number; position:number }[]; id:number; client_id:number; name:string; phone:string; need:string; source:string; stage:string; refusal:string; owner_id:number|null; owner_name:string|null; order_id:number|null; order_status:string|null; inquiry_id:number|null; created_at:string; updated_at:string; version:number; next_task:string|null; due_at:string|null; product_ids:string[]; parts:CrmPart[]; offer_text:string; offer_prepared_at:string|null; offer_sent_at:string|null; offer_channel:string };
 export type CrmTask = {id:number;case_id:number;owner_id:number;title:string;due_at:string;done:boolean;name:string;need:string};
 export type CrmEvent = {id:number;actor:string;title:string;detail:string;at:string};
 const string = (v:unknown,max=1000) => typeof v==='string'?v.trim().slice(0,max):'';
@@ -23,7 +23,7 @@ export async function clients(query='',id:number|null=null):Promise<CrmClient[]>
  // П11: поиск — UNION трёх запросов по trigram-индексам (pg_trgm): с OR планировщик читал всю таблицу клиентов.
 }
 // П14: список в порядке создания (новые сверху), а не по updated_at: после действия карточка не прыгает под курсором.
-export async function cases():Promise<CrmCase[]> {return many<CrmCase>(`SELECT k.*,c.name,c.phone,t.title next_task,t.due_at,s.name owner_name,o.status order_status,
+export async function cases():Promise<CrmCase[]> {return many<CrmCase>(`SELECT k.*,COALESCE((SELECT json_agg(json_build_object('id',f.id,'position',f.position) ORDER BY f.position) FROM inquiry_photos f WHERE f.inquiry_id=k.inquiry_id),'[]') inquiry_photos,c.name,c.phone,t.title next_task,t.due_at,s.name owner_name,o.status order_status,
  COALESCE((SELECT json_agg(json_build_object('id',p.id,'name',p.name,'sku',COALESCE(p.sku,''),'priceMdl',p.price_mdl,'stock',p.stock,'hidden',p.hidden=1) ORDER BY array_position(k.product_ids,p.id)) FROM catalog_products p WHERE p.id=ANY(k.product_ids)),'[]') parts
  FROM crm_cases k JOIN crm_clients c ON c.id=k.client_id LEFT JOIN staff_users s ON s.id=k.owner_id LEFT JOIN orders o ON o.id=k.order_id
  LEFT JOIN LATERAL(SELECT title,due_at FROM crm_tasks WHERE case_id=k.id AND NOT done ORDER BY due_at LIMIT 1)t ON true ORDER BY k.created_at DESC,k.id DESC LIMIT 400`);}
@@ -110,7 +110,7 @@ export async function offer(actor:Staff,caseId:number,ids:string[]) {return tran
  const customer=await one<{phone:string}>('SELECT c.phone FROM crm_cases k JOIN crm_clients c ON c.id=k.client_id WHERE k.id=$1',[caseId]);if(!customer)throw new Error('Обращение не найдено.');
  const discount=await clientDiscount(customer.phone);for(const item of items)if(item.price_mdl!==null)item.price_mdl=discountedPrice(item.price_mdl,discount);
  const origin=(process.env.NEXT_PUBLIC_SITE_URL??'http://localhost:3000').replace(/\/$/,'');
- const text='NAA.md — подобрали для вас:\n\n'+items.map(p=>`${p.name} — ${p.price_mdl===null?'цена по запросу':`${p.price_mdl.toLocaleString('ru-RU')} руб.`}\n${origin}/products/${p.id}`).join('\n\n');
+ const text='NAA.md — подобрали для вас:\n\n'+items.map(p=>`${p.name} — ${p.price_mdl===null?'цена по запросу':`${p.price_mdl.toLocaleString('ru-RU')} руб.`}\n${origin}/ru/products/${p.id}`).join('\n\n');
  const updated=await run('UPDATE crm_cases SET product_ids=$2,offer_text=$3,offer_prepared_at=now(),version=version+1,updated_at=now() WHERE id=$1',[caseId,ids,text]);if(!updated)throw new Error('Обращение не найдено.');await event(actor,caseId,'Предложение подготовлено',text);return text;
 });}
 /** П14: оператор подтвердил, что отправил предложение (Viber, Telegram или другим способом). */

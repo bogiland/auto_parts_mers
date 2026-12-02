@@ -9,7 +9,7 @@
  * артикул выдаёт сервер, название с правильным родом собирается само. Черновик переживает перезагрузку.
  */
 
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";

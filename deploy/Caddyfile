@@ -47,9 +47,12 @@ www.{$SITE_DOMAIN} {
 	}
 
 	# Самый большой законный запрос — галерея фото из админки (12 МБ); публичные формы — 64 КБ.
-	@forms path_regexp ^/api/(orders|inquiries|vacancies|account|reviews|advertising|buyout)(/|$)
+	@forms path_regexp ^/api/(orders|inquiries|vacancies|account|reviews|advertising)(/|$)
 	request_body @forms {
 		max_size 64KB
+	}
+	request_body /api/buyout {
+		max_size 8MB
 	}
 	request_body {
 		max_size 12MB

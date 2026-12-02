@@ -5,6 +5,7 @@ import { partByPublicId } from "@/lib/parts-db";
 import { allow, tooMany, windows } from "@/lib/rate-limit";
 import { isAfterHours } from "@/lib/working-hours";
 import { humanFields, humanRefused, verifyHuman } from "@/lib/human-check";
+import { readTrafficSource } from "@/lib/traffic-source";
 
 export const runtime = "nodejs";
 
@@ -28,7 +29,8 @@ export async function POST(request: Request) {
   const query = text(body.query, 120);
   const source = body.source;
   if (!phone || !isValidPhoneNumber(phone)) return Response.json({ field: "phone", message: "Проверьте номер телефона: например, +373 68 123 456." }, { status: 400 });
-  if (!["expert", "catalog"].includes(source as string)) return Response.json({ message: "Обновите страницу и повторите." }, { status: 400 });
+  if (!["expert", "catalog", "service"].includes(source as string)) return Response.json({ message: "Обновите страницу и повторите." }, { status: 400 });
+  if (source === "service" && !["autoservice", "russification", "carwash"].includes(String(body.service))) return Response.json({ message: "Выберите услугу на сайте." }, { status: 400 });
 
   // «Узнать цену» присылает только номер детали в каталоге. Название, OEM и донора
   // берём из базы, а не из запроса: так оператор видит настоящую деталь, а не то, что прислали.
@@ -52,7 +54,9 @@ export async function POST(request: Request) {
   if (!(await verifyHuman(humanFields(body)))) return humanRefused();
 
   try {
-    const id = await createInquiry(phone, part, vehicle, source as "expert" | "catalog", details);
+    const serviceNames: Record<string, string> = { autoservice: "Автосервис", russification: "Русификация", carwash: "Мойка" };
+    const need = source === "service" ? `${serviceNames[String(body.service)]}: ${part}` : part;
+    const id = await createInquiry(phone, need, vehicle, source as "expert" | "catalog" | "service", { ...details, trafficSource: readTrafficSource(request) });
     return Response.json({ id, afterHours: isAfterHours() }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = humanOrFallback(error, "Не удалось отправить заявку.");

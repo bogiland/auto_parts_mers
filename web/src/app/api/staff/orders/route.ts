@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       // П13: «Выдать + чек» — статус, деньги и чек одной транзакцией.
       case "issue-receipt": {
         const result = (await issueWithReceipt(actor, id(), body.version, publicOrigin(request), body.from));
-        return json({ ok: true, ...result, url: `/receipt/${result.token}` });
+        return json({ ok: true, ...result, url: `/ru/receipt/${result.token}` });
       }
       case "delivery-plan": (await setDeliveryPlan(actor, id(), body, body.version)); break;
       case "message-sent": (await markMessageSent(actor, id(), body.version)); break;
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       case "issue-photos": return json({ ok: true, photos: (await setIssuePhotos(actor, id(), body.photos, body.version)) });
       case "receipt": {
         const result = (await buildReceipt(actor, id(), body.version, publicOrigin(request)));
-        return json({ ok: true, ...result, url: `/receipt/${result.token}` });
+        return json({ ok: true, ...result, url: `/ru/receipt/${result.token}` });
       }
       case "fiscal-number": (await setFiscalNumber(actor, id(), body.value, body.version)); break;
       case "receipt-revoke": (await revokeReceipt(actor, id(), body.version)); break;

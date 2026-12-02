@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PhoneInput } from "@/components/forms/PhoneInput";
 import { useHumanCheck } from "@/components/forms/HumanCheck";

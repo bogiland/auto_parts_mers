@@ -1,7 +1,7 @@
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 
 import Image from "next/image";
-import { redirect } from "next/navigation";
+import { redirect } from "@/lib/locale-redirect";
 
 import { DonorRequest } from "@/components/donors/DonorRequest";
 import { donorById } from "@/lib/parts-db";
@@ -73,13 +73,14 @@ export async function VehicleJourney({ homepage, path }: { homepage: HomepageDat
   const model = make.models.find((item) => item.slug === modelSlug);
   if (!model) return null;
 
-  if (!generationSlug && model.generations.length > 1) {
+  if (!generationSlug && model.generations.length > 0) {
     return <Shell>
       <Crumbs items={[{ href: base, label: make.name }, { href: `${base}/${model.slug}`, label: model.name }, { label: "Выберите кузов" }]} />
       <h1 className="mt-4 text-block font-bold text-ink">Выберите кузов {make.name} {model.name}</h1>
       <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-3 desktop:grid-cols-4">
-        {model.generations.map((generation) => <Link className={tile} href={`${base}/${model.slug}/${generation.slug}`} key={generation.slug}>
+        {model.generations.map((generation) => <Link className={tile} href={`${base}/${generation.slug}`} key={generation.slug}>
           {generation.name}
+          {generation.yearFrom && <span className="block text-meta font-normal text-ink-2">{generation.yearFrom}{generation.yearTo ? `–${generation.yearTo}` : ""}</span>}
           <Stock inStock={generation.inStock} parts={generation.parts} />
         </Link>)}
       </div>

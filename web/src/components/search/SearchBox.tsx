@@ -2,9 +2,10 @@
 
 import { Search } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useLocaleRouter as useRouter } from "@/components/ui/LocaleLink";
 
 import { normalizeQuery } from "@/lib/search/query";
 import type { SearchSuggestionResponse } from "@/lib/search/types";

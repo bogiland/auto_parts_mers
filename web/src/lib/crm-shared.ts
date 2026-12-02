@@ -6,6 +6,8 @@
 export const sources = [
   { id: "catalog", label: "Сайт" },
   { id: "expert", label: "Эксперт" },
+  { id: "buyout", label: "Выкуп" },
+  { id: "service", label: "Услуги" },
   { id: "call", label: "Звонок" },
   { id: "telegram", label: "Telegram" },
   { id: "viber", label: "Viber" },
@@ -27,6 +29,8 @@ export const sourceFilters = [
   { id: "all", label: "Все", match: [] as string[] },
   { id: "site", label: "Сайт", match: ["catalog", "site"] },
   { id: "expert", label: "Эксперт", match: ["expert"] },
+  { id: "buyout", label: "Выкуп", match: ["buyout"] },
+  { id: "service", label: "Услуги", match: ["service"] },
   { id: "call", label: "Звонок", match: ["call"] },
   { id: "telegram", label: "Telegram", match: ["telegram"] },
   { id: "other", label: "Другие", match: ["viber", "whatsapp", "advertising", "other", "demo"] },

@@ -3,7 +3,7 @@
 // Клиентский компонент: галерея листается касанием, а кнопка корзины меняется без перезагрузки.
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useRef, useState } from "react";
 
 import { CartControl } from "@/components/cart/CartControl";

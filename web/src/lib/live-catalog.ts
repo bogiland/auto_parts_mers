@@ -53,6 +53,7 @@ export function mapStoreProduct(part: PartRow, rate: number | null, summary?: { 
   const cover = part.photos[0]?.preview || part.photos[0]?.src || "";
   return {
     id: part.id,
+    slug: part.slug || undefined,
     sku: part.sku || part.id,
     oem: part.oem || undefined,
     name: part.nameRu,

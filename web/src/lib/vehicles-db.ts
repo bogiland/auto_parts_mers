@@ -18,7 +18,7 @@ import { notDemo } from "@/lib/demo";
  * а Audi и Kia исчезнут, пока деталей нет.
  */
 
-export type ShowroomGeneration = { slug: string; name: string; donorIds: string[]; parts: number; inStock: number };
+export type ShowroomGeneration = { yearFrom?: number | null; yearTo?: number | null; slug: string; name: string; donorIds: string[]; parts: number; inStock: number };
 export type ShowroomModel = { slug: string; name: string; generations: ShowroomGeneration[]; parts: number; inStock: number };
 export type ShowroomMake = { slug: string; name: string; models: ShowroomModel[]; parts: number; inStock: number };
 
@@ -41,7 +41,7 @@ export function vehicleSlug(value: string): string {
 
 type Row = {
   make: string; model: string; generation: string; donor_id: string;
-  parts: string; in_stock: string;
+  parts: string; in_stock: string; year_from: number | null; year_to: number | null;
 };
 
 /**
@@ -56,9 +56,9 @@ export async function showroomVehicles(): Promise<ShowroomMake[]> {
 async function loadShowroomVehicles(): Promise<ShowroomMake[]> {
   const rows = (await many<Row>(`
     SELECT d.make, d.model, d.generation, d.id AS donor_id,
-           COUNT(p.id) AS parts,
+           MIN(g.year_from) AS year_from, MAX(g.year_to) AS year_to, COUNT(p.id) AS parts,
            COUNT(p.id) FILTER (WHERE p.stock > 0) AS in_stock
-    FROM donors d
+    FROM donors d LEFT JOIN ref_generations g ON g.id=d.generation_id
     JOIN catalog_products p ON p.donor_id = d.id AND p.hidden = 0
     WHERE d.visible = 1 AND ${notDemo("d")} AND ${notDemo("p")}
     GROUP BY d.id, d.make, d.model, d.generation
@@ -84,7 +84,7 @@ async function loadShowroomVehicles(): Promise<ShowroomMake[]> {
     if (generationName) {
       const generationSlug = vehicleSlug(generationName);
       let generation = model.generations.find((item) => item.slug === generationSlug);
-      if (!generation) { generation = { slug: generationSlug, name: generationName, donorIds: [], parts: 0, inStock: 0 }; model.generations.push(generation); }
+      if (!generation) { generation = { yearFrom: row.year_from, yearTo: row.year_to, slug: generationSlug, name: generationName, donorIds: [], parts: 0, inStock: 0 }; model.generations.push(generation); }
       generation.donorIds.push(String(row.donor_id));
       generation.parts += parts;
       generation.inStock += inStock;

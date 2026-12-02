@@ -4,6 +4,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { audit, type Staff } from "@/lib/staff-db";
 import { listPartTypes, partName, partNameRo, saveImage, slugify, type PartType } from "@/lib/reference-db";
+import { productSlugBase } from "@/lib/slug";
 import { parsePhotos, type Photo } from "@/lib/photos";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -409,7 +410,8 @@ return (await transaction(async () => {
 
   const id = `part-${randomBytes(8).toString("hex")}`;
   const sku = (await nextSku());
-  const slug = (await uniqueSlug(slugify(nameRu)));
+  // П19: адрес из названия и OEM, как у пересчитанных scripts/seo-slugs.mjs.
+  const slug = (await uniqueSlug(productSlugBase(nameRu, oem)));
   await legacyQuery.run<Row>(`INSERT INTO catalog_products
     (id,name,name_ro,slug,sku,oem_number,price_mdl,stock,price_mode,return_restricted,product_type,category_id,part_type_id,model_id,
      donor_id,brand_id,condition,location,side,position,includes,applicability,photos_json,hidden,created_at,attrs,cross_numbers,condition_note)
@@ -642,4 +644,11 @@ async function resolveBrand(value: unknown): Promise<string | null> {
   const row = await one<{ id: string }>("SELECT id FROM ref_brands WHERE id = $1", [value.trim()]);
   if (!row) throw new Error("Бренд не найден в справочнике.");
   return String(row.id);
+}
+
+/** П19. Старый адрес детали (прежний slug или id) → нынешний slug. */
+export async function slugRedirect(value: string): Promise<string | null> {
+  if (!value) return null;
+  const row = await one<{ slug: string }>("SELECT p.slug FROM product_slug_history h JOIN catalog_products p ON p.id = h.product_id WHERE h.slug = $1 AND p.slug IS NOT NULL", [value]);
+  return row?.slug ?? null;
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { one } from "@/lib/db";
 import { shiftQueue } from "@/lib/crm";
 import { partFilterCounts } from "@/lib/parts-db";

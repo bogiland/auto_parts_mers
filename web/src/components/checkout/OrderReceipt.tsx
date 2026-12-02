@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useState } from "react";
 import type { OrderResult } from "@/lib/checkout-db";
 import { formatRub } from "@/lib/money";
@@ -10,7 +10,7 @@ import { OrderPickup } from "./OrderPickup";
 const money = formatRub;
 export function OrderReceipt({ order }: { order: OrderResult }) {
   const [copied, setCopied] = useState(false);
-  const statusUrl = typeof window === "undefined" ? `/order/s/${order.token}` : `${window.location.origin}/order/s/${order.token}`;
+  const statusUrl = typeof window === "undefined" ? `/ru/order/s/${order.token}` : `${window.location.origin}/ru/order/s/${order.token}`;
   const stages = ["received", "confirmed", "ready", "issued"];
   const stage = Math.max(0, stages.indexOf(order.status));
   const labels = ["Получен", "Подтверждён", order.pickup ? "Готов к выдаче" : "Отправлен", "Выдан"];
@@ -24,7 +24,7 @@ export function OrderReceipt({ order }: { order: OrderResult }) {
       <div className="mt-4 flex justify-between border-t border-line pt-4 text-price font-bold"><span>Итого за товары</span><span>{money(order.totalMdl)}</span></div>
       <p className="mt-3 text-body">Получение: {order.deliveryTitle}</p><OrderPickup order={order} />
       <div className="mt-6 flex flex-wrap gap-3">{order.viberUrl ? <a className="rounded-ui border border-accent px-4 py-3 text-btn font-bold text-accent" href={order.viberUrl} rel="noreferrer" target="_blank">Написать в Viber</a> : <button className="rounded-ui border border-line px-4 py-3 text-btn text-ink-2" disabled title="Контакт Viber не настроен">Написать в Viber</button>}{order.telegramUrl ? <a className="rounded-ui border border-accent px-4 py-3 text-btn font-bold text-accent" href={order.telegramUrl} rel="noreferrer" target="_blank">Написать в Telegram</a> : <button className="rounded-ui border border-line px-4 py-3 text-btn text-ink-2" disabled title="Контакт Telegram не настроен">Написать в Telegram</button>}</div>
-      <div className="mt-6 flex flex-wrap items-center gap-3 text-body"><Link className="inline-flex h-11 items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" data-order-status-link href={`/order/s/${order.token}`}>Статус заказа</Link><button aria-label="Скопировать ссылку на статус" className="flex items-center gap-2 rounded-ui border border-line px-3 py-2" onClick={async () => { await navigator.clipboard.writeText(statusUrl); setCopied(true); }} type="button"><Copy size={16} />{copied ? "Скопировано" : "Скопировать"}</button></div>
+      <div className="mt-6 flex flex-wrap items-center gap-3 text-body"><Link className="inline-flex h-11 items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" data-order-status-link href={`/ru/order/s/${order.token}`}>Статус заказа</Link><button aria-label="Скопировать ссылку на статус" className="flex items-center gap-2 rounded-ui border border-line px-3 py-2" onClick={async () => { await navigator.clipboard.writeText(statusUrl); setCopied(true); }} type="button"><Copy size={16} />{copied ? "Скопировано" : "Скопировать"}</button></div>
       <Link className="mt-6 inline-flex rounded-ui bg-accent px-4 py-3 text-btn font-bold text-white" href="/catalog/legkovye">Вернуться в каталог</Link>
     </div>
   </main>;

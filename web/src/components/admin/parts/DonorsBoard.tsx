@@ -1,7 +1,7 @@
 "use client";
 // Доноры: машины, с которых снимают детали. У каждой своя страница на сайте со списком доступных деталей.
 
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ExternalLink, Eye, EyeOff, Pencil, Plus, Trash, X } from "lucide-react";

@@ -2,7 +2,7 @@
 
 import { ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useLocaleRouter as useRouter } from "@/components/ui/LocaleLink";
 
 /**
  * Подбор по марке на странице направления.

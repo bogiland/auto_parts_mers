@@ -1,8 +1,8 @@
 "use client";
 
 // Клиентский компонент: запоминает машину в браузере и сбрасывает её без перезагрузки.
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/ui/LocaleLink";
+import { useLocaleRouter as useRouter } from "@/components/ui/LocaleLink";
 import { useEffect } from "react";
 
 import { rememberCar } from "@/lib/selected-car-shared";

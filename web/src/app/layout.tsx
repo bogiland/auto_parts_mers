@@ -7,9 +7,10 @@ import { NavigationProgress } from "@/components/layout/NavigationProgress";
 import { StoreSeed } from "@/components/layout/StoreSeed";
 import { cartCookie, favoritesCookie, parseCart, parseFavorites } from "@/lib/store-cookies";
 
+// П19: заголовок и описание задаёт каждая страница сама. Общего описания нет намеренно:
+// раньше 276 страниц из 366 отдавали описание главной.
 export const metadata: Metadata = {
-  title: "NAA.md — автозапчасти с разборки в Слободзее",
-  description: "Б/у запчасти с разборки и новые расходники — Mercedes-Benz, Lexus, BMW, Toyota, Ford, Chevrolet. Слободзея, ПМР и Молдова.",
+  metadataBase: new URL((process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "")),
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

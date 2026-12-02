@@ -2,9 +2,9 @@
 
 import { Minus, Plus, Trash2 } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useEffect, useState } from "react";
-import type { Product } from "@/domain/catalog";
+import { productPath, type Product } from "@/domain/catalog";
 import { cartCount, clearCart, removeCartItem, restoreCartItem, retryCart, setCartQuantity, useCart, type CartItem } from "@/lib/cart-store";
 
 import { formatRub } from "@/lib/money";
@@ -62,7 +62,7 @@ export function CartPage({ products: initialProducts }: { products: Product[] })
               <div className="cart-product-image relative shrink-0 rounded-ui bg-white">{product ? <Image alt={product.image.alt} className="object-contain" fill sizes="(min-width: 768px) 96px, 72px" src={product.image.url} /> : null}</div>
               <div className="min-w-0 flex-1">
                 {sold ? <span className="rounded-badge bg-surface-2 px-2 py-1 text-badge font-bold text-ink-2">Продано</span> : null}
-                {product ? <Link className="block text-body font-bold hover:text-accent" href={`/products/${product.id}`}>{product.name}</Link> : <span className="text-body font-bold">Товар больше недоступен</span>}
+                {product ? <Link className="block text-body font-bold hover:text-accent" href={productPath(product)}>{product.name}</Link> : <span className="text-body font-bold">Товар больше недоступен</span>}
                 {product ? <p className="mt-1 text-meta text-ink-2" data-cart-condition>{[product.condition, product.conditionNote, product.oem ? `OEM ${product.oem}` : "", `арт. ${product.sku}`].filter(Boolean).join(" · ")}</p> : null}
                 {product?.donor ? <p className="mt-1 text-meta text-ink-2">Донор: {product.donor}</p> : null}
                 {!sold ? <p className="mt-2 text-meta text-success">В наличии{product.stock !== undefined ? `, ${product.stock} шт.` : " — уточнит оператор"}</p> : null}

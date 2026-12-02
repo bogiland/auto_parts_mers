@@ -2,7 +2,7 @@
 // Клиентский: карточка заказа — всё, что оператор делает с заказом, в одном месте, без перезагрузки.
 // Версия заказа едет с каждым изменением — если заказ уже правил другой человек, сервер не даст перезаписать.
 
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, FileDown, MessageSquare, Phone, Printer, Send, X } from "lucide-react";
 import { ImagePicker } from "@/components/admin/ImagePicker";
@@ -128,12 +128,12 @@ export function OrderCard({ id, statusLabels, deliveryMethods, paymentMethods, v
   const pickup = order.deliveryMethod === "pickup";
   const total = goods + order.deliveryCostMdl;
   const delivery = deliveryMethods.find((option) => option.id === order.deliveryMethod);
-  const receiptUrl = order.receiptToken ? `${window.location.origin}/receipt/${order.receiptToken}` : "";
+  const receiptUrl = order.receiptToken ? `${window.location.origin}/ru/receipt/${order.receiptToken}` : "";
   const text = message[language];
   // Текст уже содержит ссылку на чек (после «Выдать + чек»). Viber и Telegram открывают выбор чата, WhatsApp — сразу чат клиента.
   const send = {
     viber: `viber://forward?text=${encodeURIComponent(text)}`,
-    telegram: `https://t.me/share/url?url=${encodeURIComponent(receiptUrl || `${window.location.origin}/order/s/${order.token}`)}&text=${encodeURIComponent(text)}`,
+    telegram: `https://t.me/share/url?url=${encodeURIComponent(receiptUrl || `${window.location.origin}/ru/order/s/${order.token}`)}&text=${encodeURIComponent(text)}`,
     whatsapp: `https://wa.me/${digits}?text=${encodeURIComponent(text)}`,
   };
   const canGo = (status: string) => order.next.includes(status);

@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 
 import { PageMap } from "@/components/pages/PageMap";
 import type { CheckoutSettings } from "@/lib/checkout-db";

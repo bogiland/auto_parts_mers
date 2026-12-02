@@ -1,8 +1,8 @@
 "use client";
 
 // Клиентский компонент: форма пересчитывает «Показать N» на лету, пока человек ставит галочки.
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/ui/LocaleLink";
+import { useLocaleRouter as useRouter } from "@/components/ui/LocaleLink";
 import { useRef, useState, type FormEvent } from "react";
 
 import type { AttrFacet, BrandFacet, CatalogFilters, SearchParamsRecord } from "@/lib/catalog-listing";

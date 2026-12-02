@@ -1,7 +1,7 @@
 "use client";
 
 // Клиентский компонент: ссылка собирается из выбранных вязкости и допуска без перезагрузки.
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { useState } from "react";
 
 /**

@@ -51,6 +51,8 @@ export interface PostPreview {
 
 export interface Product {
   id: string;
+  /** П19: адрес карточки латиницей. Нет — карточка открывается по id и сама переводит на адрес. */
+  slug?: string;
   sku: string;
   oem?: string;
   name: string;
@@ -106,4 +108,9 @@ export interface VinRequest {
   vin: string;
   contactPhone: string;
   message?: string;
+}
+
+/** П19: адрес карточки детали (без языка — его добавляет ссылка). */
+export function productPath(product: Pick<Product, "id" | "slug">): string {
+  return `/products/${product.slug || product.id}`;
 }

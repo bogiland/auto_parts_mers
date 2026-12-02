@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/LocaleLink";
 import { ownerDashboard } from "@/lib/dashboard-db";
 import { categoryLabel } from "@/lib/money-db";
 import { sourceLabel } from "@/lib/crm-shared";

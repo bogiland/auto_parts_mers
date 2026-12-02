@@ -15,11 +15,13 @@
 
 # next.js
 /.next/
+/.next-qa/
 /out/
 
 # production
 /build
 /data/migration-source/
+/data/*.dump
 
 # misc
 .DS_Store

@@ -2,7 +2,7 @@
 
 // Клиентский компонент: шаги подбора меняются на лету, а выбор запоминается в браузере.
 import { Search } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useLocaleRouter as useRouter } from "@/components/ui/LocaleLink";
 import { useState, type FormEvent } from "react";
 
 import type { PickerMake } from "@/components/catalog/vehicle-picker";

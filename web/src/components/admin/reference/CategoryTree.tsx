@@ -9,9 +9,9 @@ import { SingleImageField } from "@/components/admin/ImagePicker";
 import type { CategoryNode } from "@/lib/reference-db";
 import { referenceAction, slugPreview } from "./reference-client";
 
-type Draft = { id: string | null; parentId: string | null; slug: string; nameRu: string; nameRo: string; image: string; intro: string; seoTitle: string; seoDescription: string; visible: boolean };
+type Draft = { seoText?: string; id: string | null; parentId: string | null; slug: string; nameRu: string; nameRo: string; image: string; intro: string; seoTitle: string; seoDescription: string; visible: boolean };
 const empty = (parentId: string | null): Draft => ({ id: null, parentId, slug: "", nameRu: "", nameRo: "", image: "", intro: "", seoTitle: "", seoDescription: "", visible: true });
-const toDraft = (node: CategoryNode): Draft => ({ id: node.id, parentId: node.parentId, slug: node.slug, nameRu: node.nameRu, nameRo: node.nameRo, image: node.image, intro: node.intro, seoTitle: node.seoTitle, seoDescription: node.seoDescription, visible: node.visible });
+const toDraft = (node: CategoryNode): Draft => ({ seoText: node.seoText, id: node.id, parentId: node.parentId, slug: node.slug, nameRu: node.nameRu, nameRo: node.nameRo, image: node.image, intro: node.intro, seoTitle: node.seoTitle, seoDescription: node.seoDescription, visible: node.visible });
 
 export function CategoryTree({ tree, flat }: { tree: CategoryNode[]; flat: CategoryNode[] }) {
   const router = useRouter();
@@ -47,14 +47,14 @@ export function CategoryTree({ tree, flat }: { tree: CategoryNode[]; flat: Categ
     const position = siblings.findIndex((item) => item.id === node.id);
     const next = position + direction;
     if (next < 0 || next >= siblings.length) return;
-    await run({ action: "move-category", id: node.id, parentId: node.parentId, index: next }, "Порядок изменён");
+    await run({ action: "move-category", seoText: node.seoText, id: node.id, parentId: node.parentId, index: next }, "Порядок изменён");
   }
 
   async function indent(node: CategoryNode) {
     const siblings = siblingsOf(node.parentId);
     const previous = siblings[siblings.findIndex((item) => item.id === node.id) - 1];
     if (!previous) { setError("Вложить можно только под категорию, которая стоит выше в том же уровне."); return; }
-    await run({ action: "move-category", id: node.id, parentId: previous.id, index: previous.children.length }, `«${node.nameRu}» вложена в «${previous.nameRu}»`);
+    await run({ action: "move-category", seoText: node.seoText, id: node.id, parentId: previous.id, index: previous.children.length }, `«${node.nameRu}» вложена в «${previous.nameRu}»`);
   }
 
   async function outdent(node: CategoryNode) {
@@ -62,7 +62,7 @@ export function CategoryTree({ tree, flat }: { tree: CategoryNode[]; flat: Categ
     const parent = flat.find((item) => item.id === node.parentId);
     const grandParent = parent?.parentId ?? null;
     const index = siblingsOf(grandParent).findIndex((item) => item.id === node.parentId) + 1;
-    await run({ action: "move-category", id: node.id, parentId: grandParent, index: Math.max(0, index) }, "Категория поднята на уровень выше");
+    await run({ action: "move-category", seoText: node.seoText, id: node.id, parentId: grandParent, index: Math.max(0, index) }, "Категория поднята на уровень выше");
   }
 
   async function drop(event: DragEvent, node: CategoryNode, mode: "before" | "into") {
@@ -119,6 +119,7 @@ export function CategoryTree({ tree, flat }: { tree: CategoryNode[]; flat: Categ
             </select>
           </label>
           <label className="admin-field admin-field-wide">Короткий текст для страницы<textarea onChange={(event) => setDraft({ ...draft, intro: event.target.value })} rows={3} value={draft.intro} /></label>
+          <label className="admin-field admin-field-wide">SEO-текст (пусто — абзац из наличия)<textarea maxLength={6000} onChange={(event) => setDraft({ ...draft, seoText: event.target.value })} rows={4} value={draft.seoText ?? ""} /></label>
           <label className="admin-field">Заголовок для поиска<input onChange={(event) => setDraft({ ...draft, seoTitle: event.target.value })} placeholder={draft.nameRu ? `${draft.nameRu} — NAA.md` : ""} value={draft.seoTitle} /></label>
           <label className="admin-field admin-field-wide">Описание для поиска<textarea onChange={(event) => setDraft({ ...draft, seoDescription: event.target.value })} rows={2} value={draft.seoDescription} /></label>
           <label className="admin-field admin-field-check"><input checked={draft.visible} onChange={(event) => setDraft({ ...draft, visible: event.target.checked })} type="checkbox" /><span>Показывать в меню и на главной</span></label>

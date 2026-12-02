@@ -16,7 +16,7 @@ export type OrderResult = { number: number; token: string; items: OrderLine[]; t
   pickup: boolean; pickupAddress: string; phone: string };
 /** Кто оформляет заказ: вошедший покупатель или гостевая сессия браузера.
  *  Ключ идемпотентности действует только внутри своей области. */
-export type OrderOwner = { customerId: number | null; guestId: string };
+export type OrderOwner = { customerId: number | null; guestId: string; trafficSource?: import("@/lib/traffic-source").TrafficSource | null };
 export function ownerScope(owner: OrderOwner) { return owner.customerId ? `c:${owner.customerId}` : `g:${owner.guestId}`; }
 
 export type OrderInput = { key: string; name: string; phone: string; contactMethod: string; deliveryMethod: string; address: string; paymentMethod: string; comment: string; agreed: boolean; restrictedAgreed: boolean; items: { id: string; quantity: number }[] };
@@ -192,7 +192,7 @@ export async function createOrder(input: OrderInput, owner: OrderOwner): Promise
        ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
       [input.key, token, input.name.trim(), input.phone, input.contactMethod, delivery.id, delivery.title,
         delivery.needsAddress ? input.address.trim() : "", payment.id, payment.title, input.comment.trim(), totalMdl, totalRub, now,
-        scope, owner.customerId],
+          scope, owner.customerId],
     );
     // Два одновременных повтора с одним ключом: вставка удалась ровно одной из них,
     // вторая дожидается и забирает уже созданный заказ. Дубля не возникает.
@@ -202,6 +202,7 @@ export async function createOrder(input: OrderInput, owner: OrderOwner): Promise
       return (await buildOrder(winner, settings, client))!;
     }
     const orderId = Number(created?.id);
+      if (owner.trafficSource) await inTx.run(client, "UPDATE orders SET traffic_source=$1::jsonb WHERE id=$2", [JSON.stringify(owner.trafficSource), orderId]);
     for (const line of lines) {
       await inTx.run(client,
         "INSERT INTO order_items (order_id, product_id, name, quantity, unit_price_mdl, unit_price_rub, unit_cost_mdl) VALUES ($1,$2,$3,$4,$5,$6,$7)",
