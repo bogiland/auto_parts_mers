@@ -49,7 +49,7 @@ export function EmptyCatalogRequest({ query = "", car = "" }: { query?: string; 
   return <section className="grid min-w-0 gap-4 rounded-ui bg-white p-4 xl:p-6" data-empty-request>
     <div>
       <h2 className="text-block font-bold text-ink">Нет в каталоге, проверим склад</h2>
-      <p className="mt-2 text-body text-ink-2">Не всё, что снято с машин, успели завести на сайт. Оставьте номер — оператор проверит склад и перезвонит.</p>
+      <p className="mt-2 text-body text-ink-2">Не всё, что снято с машин, успели завести на сайт. Оставьте номер, и оператор проверит склад и перезвонит.</p>
     </div>
     {sent ? <SentNotice afterHours={sent.afterHours} /> : <form className="grid min-w-0 gap-3 md:grid-cols-2" noValidate onFocusCapture={() => setAsked(true)} onSubmit={submit}>
       <label className="grid min-w-0 gap-1 text-body text-ink">Что ищете<input className={field} data-error="Напишите, какая деталь нужна." defaultValue={query} maxLength={200} name="part" placeholder="Название или номер детали" required /></label>

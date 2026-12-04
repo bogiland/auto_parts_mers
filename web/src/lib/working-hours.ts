@@ -1,25 +1,34 @@
 /**
- * Когда оператор ответит. Писать можно в любое время, а отвечает оператор с 8:00 до 20:00
- * по времени Молдовы (docs/product-context.md). Заявка, пришедшая ночью, получает честное
- * «Ответим с 8:00», а не обещание перезвонить сейчас.
+ * Когда оператор ответит. Писать можно в любое время, а звонки по «Ответам владельца» (ПРОЕКТ.md):
+ * пн–пт 8–20, сб 9–14, вс выходной, по времени Молдовы. Заявка, пришедшая ночью или в воскресенье,
+ * получает честное «Ответим в часы звонков», а не обещание перезвонить сейчас.
  */
 export const operatorOpens = 8;
 export const operatorCloses = 20;
+/** Часы звонков по дням недели (0 — воскресенье). null — выходной. */
+export const callHours: (readonly [number, number] | null)[] = [null, [8, 20], [8, 20], [8, 20], [8, 20], [8, 20], [9, 14]];
+export const callHoursLine = "пн–пт 8–20, сб 9–14";
 
 /** Час по Кишинёву: сервер может стоять в другом часовом поясе. */
 export function chisinauHour(date: Date) {
   return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Europe/Chisinau" }).format(date));
 }
 
+/** День недели по Кишинёву: 0 — воскресенье. */
+export function chisinauWeekday(date: Date) {
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Chisinau" }).format(date));
+}
+
 export function isAfterHours(date: Date = new Date()) {
+  const hours = callHours[chisinauWeekday(date)];
   const hour = chisinauHour(date);
-  return hour >= operatorCloses || hour < operatorOpens;
+  return !hours || hour < hours[0] || hour >= hours[1];
 }
 
 export function replyPromise(afterHours: boolean) {
   return afterHours
-    ? "Сейчас нерабочее время. Ответим с 8:00."
-    : "Оператор свяжется с вами в рабочее время, с 8:00 до 20:00.";
+    ? `Сейчас нерабочее время. Ответим в часы звонков: ${callHoursLine}.`
+    : `Оператор свяжется с вами в часы звонков: ${callHoursLine}.`;
 }
 
 /** Смещение Кишинёва от UTC в минутах на момент date (летом +180, зимой +120). */

@@ -188,7 +188,7 @@ return (await transaction(async () => {
     if (makeDefault) (await setDefaultAddress(customer, id));
     return id;
   }
-  if ((await listAddresses(customer.id)).length >= 10) throw new AccountError("city", "Больше десяти адресов не храним — удалите лишний.");
+  if ((await listAddresses(customer.id)).length >= 10) throw new AccountError("city", "Больше десяти адресов не храним, удалите лишний.");
   const created = (await legacyQuery.run<Row>("INSERT INTO customer_addresses(customer_id,title,city,street,note,is_default,created_at) VALUES(?,?,?,?,?,?,?)", [customer.id, title, city, street, note, 0, new Date().toISOString()]));
   const newId = Number(created.lastInsertRowid);
   if (makeDefault || (await listAddresses(customer.id)).length === 1) (await setDefaultAddress(customer, newId));

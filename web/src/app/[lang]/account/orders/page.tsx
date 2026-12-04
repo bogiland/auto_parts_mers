@@ -22,7 +22,7 @@ export default async function AccountOrdersPage() {
   return <AccountShell active="/account/orders" title="История заказов">
     <section className="rounded-ui bg-white p-4 shadow-card md:p-6">
       <h2 className="text-block font-bold text-ink">Все заказы</h2>
-      <p className="mt-2 text-body text-ink-2">Сюда попадают и заказы, сделанные до регистрации, — мы узнаём их по вашему телефону.</p>
+      <p className="mt-2 text-body text-ink-2">Сюда попадают и заказы, сделанные до регистрации: мы узнаём их по вашему телефону.</p>
 
       {orders.length
         ? <ul className="mt-4 flex flex-col gap-4">{orders.map((order) => <li className="rounded-ui border border-line p-4" key={order.token}>

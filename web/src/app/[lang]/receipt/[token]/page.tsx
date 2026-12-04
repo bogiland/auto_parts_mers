@@ -93,8 +93,8 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
       <section className="mt-6 border-t border-line pt-4">
         <h2 className="text-block font-bold">Гарантия и возврат</h2>
         <p className="mt-2 text-body text-ink-2">{receipt.warranty}</p>
-        {receipt.restricted && <p className="mt-2 text-body font-bold">В этом заказе есть агрегат в сборе — он возврату не подлежит.</p>}
-        {receipt.againstAdvice && <p className="mt-2 text-body">Клиент выбрал деталь вопреки рекомендации подборщика — возврат по этой причине не производится.</p>}
+        {receipt.restricted && <p className="mt-2 text-body font-bold">В этом заказе есть агрегат в сборе, он возврату не подлежит.</p>}
+        {receipt.againstAdvice && <p className="mt-2 text-body">Клиент выбрал деталь вопреки рекомендации подборщика, возврат по этой причине не производится.</p>}
       </section>
 
       <section className="mt-6 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-4 text-body">
@@ -103,7 +103,7 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
       </section>
 
       <p className="mt-4 text-meta text-ink-2">
-        Это товарный чек — подтверждение покупки. {receipt.fiscalNumber ? `Номер фискального чека: ${receipt.fiscalNumber}.` : "Фискальный чек, если он нужен, оформляется отдельно по правилам ПМР."}
+        Это товарный чек, подтверждение покупки. {receipt.fiscalNumber ? `Номер фискального чека: ${receipt.fiscalNumber}.` : "Фискальный чек, если он нужен, оформляется отдельно по правилам ПМР."}
       </p>
 
       {access.expiresAt && <p className="mt-4 text-meta text-ink-2">Ссылка на этот документ действует до {when2(access.expiresAt)}.</p>}

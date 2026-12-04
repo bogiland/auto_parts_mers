@@ -80,7 +80,7 @@ export function HomeCarPicker({ makes }: { makes: PickerMake[] }) {
       </div>
       <form className="min-w-0" onSubmit={findArticle}>
         <h2 className="text-block font-bold text-ink">Поиск по номеру детали</h2>
-        <p className="mt-1 text-meta text-ink-2">OEM или артикул — с дефисами, пробелами или без.</p>
+        <p className="mt-1 text-meta text-ink-2">OEM или артикул можно вводить с дефисами, пробелами или без них.</p>
         <div className="mt-2 flex min-w-0 gap-2">
           <label className="min-w-0 flex-1"><span className="sr-only">Номер детали</span><input className={select} onChange={(event) => setArticle(event.target.value)} placeholder="A654-094-00-04" value={article} /></label>
           <button className="inline-flex h-control shrink-0 items-center gap-2 rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" type="submit"><Search aria-hidden="true" size={16} />Найти</button>

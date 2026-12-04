@@ -2,6 +2,9 @@ import "server-only";
 import { many } from "@/lib/db";
 import { notDemo } from "@/lib/demo";
 import { formatRub } from "@/lib/money";
+/** 1 деталь, 2 детали, 5 деталей; 1 машины, 5 машин («с N машин»). */
+export const partsWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "деталь" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "детали" : "деталей");
+export const carsWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "машины" : "машин");
 export async function inventoryText(name: string, scope: { categoryIds?: string[]; brandId?: string }) {
   const values: unknown[] = [];
   const conditions = ["p.hidden=0", "p.stock>0", "p.sku IS NOT NULL", notDemo("p")];
@@ -11,7 +14,7 @@ export async function inventoryText(name: string, scope: { categoryIds?: string[
   const total = rows.reduce((sum, row) => sum+Number(row.count), 0);
   const donors = new Set(rows.flatMap((row) => row.donors).filter(Boolean));
   const prices = rows.map((row) => Number(row.price)).filter((price) => price>0);
-  return `${name}: на складе ${total} деталей${donors.size ? ` с ${donors.size} машин` : ""}${prices.length ? `, от ${formatRub(Math.min(...prices))} ПМР` : ""}.${rows.some((row) => row.name) ? ` Больше всего: ${rows.filter((row) => row.name).slice(0,3).map((row) => row.name!.toLowerCase()).join(", ")}.` : ""}`;
+  return `${name}: на складе ${total} ${partsWord(total)}${donors.size ? ` с ${donors.size} ${carsWord(donors.size)}` : ""}${prices.length ? `, от ${formatRub(Math.min(...prices))} ПМР` : ""}.${rows.some((row) => row.name) ? ` Больше всего: ${rows.filter((row) => row.name).slice(0,2).map((row) => row.name!.toLowerCase()).join(" и ")}.` : ""}`;
 }
 export async function categoryInventoryText(id: string, name: string) {
   const rows = await many<{ id: string }>("WITH RECURSIVE tree AS (SELECT id FROM ref_categories WHERE id=$1 UNION ALL SELECT c.id FROM ref_categories c JOIN tree t ON c.parent_id=t.id) SELECT id FROM tree", [id]);

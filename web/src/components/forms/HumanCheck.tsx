@@ -44,7 +44,7 @@ export function useHumanCheck(enabled = true) {
     : config?.mode === "development" ? <label className="grid gap-1 text-body text-ink">Проверка: сколько будет {config.question}?
         <input className="h-control min-w-0 rounded-ui border border-line bg-white px-3 text-body text-ink outline-none focus:border-accent" data-human-answer inputMode="numeric" name="humanAnswer" onChange={(event) => setAnswer(event.target.value)} required data-error="Ответьте на проверочный вопрос." value={answer} />
       </label>
-    : config?.mode === "unavailable" ? <p className="text-meta text-ink-2">Проверка временно недоступна. Позвоните или напишите в Viber — номер ниже.</p>
+    : config?.mode === "unavailable" ? <p className="text-meta text-ink-2">Проверка временно недоступна. Позвоните или напишите в Viber, номер ниже.</p>
     : null;
 
   return { fields, ready, reset, widget, mode: config?.mode };

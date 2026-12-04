@@ -61,7 +61,7 @@ export function ExpertMatchTabs() {
             </div>
             {human.widget}
             <FormError message={submitError} />
-            <div className="flex flex-col gap-2 text-meta md:flex-row md:items-center md:justify-between"><p className="text-ink-2">Писать можно в любое время. Отвечаем с 8:00 до 20:00.</p><p className="text-ink-3">Отправляя заявку, вы соглашаетесь с обработкой <Link className="underline hover:text-ink" href="/privacy">персональных данных</Link>.</p></div>
+            <div className="flex flex-col gap-2 text-meta md:flex-row md:items-center md:justify-between"><p className="text-ink-2">Писать можно в любое время. Звонки: пн–пт 8–20, сб 9–14.</p><p className="text-ink-3">Отправляя заявку, вы соглашаетесь с обработкой <Link className="underline hover:text-ink" href="/privacy">персональных данных</Link>.</p></div>
           </form>
         )}
         <ContactLine />

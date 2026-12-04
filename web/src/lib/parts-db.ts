@@ -50,6 +50,8 @@ export type Donor = {
   id: string; makeId: string | null; modelId: string | null; generationId: string | null;
   make: string; model: string; generation: string; year: number | null; engine: string;
   mileage: number | null; note: string; photos: Photo[]; visible: boolean; parts: number; createdAt: string;
+  /** П22: причина разборки (ДТП, мотор, гниль) — для заметки о доноре. Необязательная. */
+  dismantleReason: string;
 };
 
 export function donorTitle(donor: Pick<Donor, "make" | "model" | "generation" | "year">) {
@@ -63,6 +65,7 @@ function toDonor(row: Row): Donor {
     generation: String(row.generation), year: row.year === null ? null : Number(row.year), engine: String(row.engine),
     mileage: row.mileage === null ? null : Number(row.mileage), note: String(row.note), photos: parsePhotos(row.photos_json),
     visible: Number(row.visible) === 1, parts: Number(row.parts ?? 0), createdAt: String(row.created_at),
+    dismantleReason: String(row.dismantle_reason ?? ""),
   };
 }
 
@@ -82,28 +85,34 @@ export async function donorById(id: string): Promise<Donor | null> {
   return row ? toDonor(row) : null;
 }
 
+/** П21: мощность на сайте только в «л. с.»: «170 hp», «170HP», «170 л.с.» → «170 л. с.». */
+export function horsepower(value: string) {
+  return value.replace(/(\d+)\s*(?:hp|л\.?\s?с\.?)(?![\p{L}\d])/giu, "$1 л. с.");
+}
+
 export async function saveDonor(actor: Staff, input: Record<string, unknown>) {
 return (await transaction(async () => {
   const id = typeof input.id === "string" && input.id ? input.id : null;
   const make = text(input.make, 60, "Марка", true);
   const model = text(input.model, 60, "Модель");
   const generation = text(input.generation, 60, "Поколение");
-  const engine = text(input.engine, 60, "Двигатель");
+  const engine = horsepower(text(input.engine, 60, "Двигатель"));
   const note = text(input.note, 500, "Заметка");
+  const dismantleReason = text(input.dismantleReason, 120, "Причина разборки");
   const year = integer(input.year, "Год", 1950, new Date().getFullYear() + 1);
   const mileage = integer(input.mileage, "Пробег", 0, 2_000_000);
   const visible = input.visible === false || input.visible === "off" ? 0 : 1;
   const reference = (value: unknown) => (typeof value === "string" && value ? value : null);
   const photos = JSON.stringify(await normalizePhotos(input.photos, 8));
-  const fields = [reference(input.makeId), reference(input.modelId), reference(input.generationId), make, model, generation, year, engine, mileage, note, photos, visible] as (string | number | null)[];
+  const fields = [reference(input.makeId), reference(input.modelId), reference(input.generationId), make, model, generation, year, engine, mileage, note, photos, visible, dismantleReason] as (string | number | null)[];
   if (id) {
-    const result = (await legacyQuery.run<Row>("UPDATE donors SET make_id=?,model_id=?,generation_id=?,make=?,model=?,generation=?,year=?,engine=?,mileage=?,note=?,photos_json=?,visible=? WHERE id=?", [...fields, id]));
+    const result = (await legacyQuery.run<Row>("UPDATE donors SET make_id=?,model_id=?,generation_id=?,make=?,model=?,generation=?,year=?,engine=?,mileage=?,note=?,photos_json=?,visible=?,dismantle_reason=? WHERE id=?", [...fields, id]));
     if (!result.changes) throw new Error("Донор не найден.");
     (await audit(actor, "Правка донора", `${id}: ${make} ${model}`));
     return id;
   }
   const created = newId("donor");
-  (await legacyQuery.run<Row>("INSERT INTO donors(id,make_id,model_id,generation_id,make,model,generation,year,engine,mileage,note,photos_json,visible,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [created, ...fields, now()]));
+  (await legacyQuery.run<Row>("INSERT INTO donors(id,make_id,model_id,generation_id,make,model,generation,year,engine,mileage,note,photos_json,visible,dismantle_reason,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [created, ...fields, now()]));
   (await audit(actor, "Новый донор", `${created}: ${make} ${model} ${year ?? ""}`.trim()));
   return created;
 
@@ -118,6 +127,8 @@ return (await transaction(async () => {
 //
 // Фото детали пишется в трёх размерах (оригинал, превью 400, миниатюра 96) с понятным именем:
 // fara-levaya-mercedes-benz-e-klass-w212-a2128200339-1.webp — по нему картинку находит поиск.
+const altOf = (photo: Photo | undefined) => { const alt = typeof photo?.alt === "string" ? photo.alt.trim().slice(0, 120) : ""; return alt ? { alt } : {}; };
+
 async function normalizePhotos(value: unknown, limit: number, naming?: { name: string; oem: string }): Promise<Photo[]> {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new Error("Неверный список фото.");
@@ -130,11 +141,11 @@ async function normalizePhotos(value: unknown, limit: number, naming?: { name: s
     if (!raw) throw new Error("Одно из фото пустое.");
     if (raw.startsWith("/uploads/") || raw.startsWith("/images/")) {
       // Уже сохранённое фото: оставляем как есть вместе с его превью и миниатюрой.
-      stored.push({ src: raw, closeup, preview: String(photo?.preview ?? ""), thumb: String(photo?.thumb ?? "") });
+      stored.push({ src: raw, closeup, preview: String(photo?.preview ?? ""), thumb: String(photo?.thumb ?? ""), ...altOf(photo) });
       continue;
     }
     if (!naming) {
-      stored.push({ src: await saveImage(raw, closeup ? 1_600_000 : 900_000), closeup, preview: photo?.preview ? await saveImage(String(photo.preview), 120_000) : "" });
+      stored.push({ src: await saveImage(raw, closeup ? 1_600_000 : 900_000), closeup, preview: photo?.preview ? await saveImage(String(photo.preview), 120_000) : "", ...altOf(photo) });
       continue;
     }
     const set = await encodePartImage(raw, closeup);

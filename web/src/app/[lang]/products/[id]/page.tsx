@@ -130,7 +130,7 @@ export default async function ProductPage({ params }: PageProps<"/[lang]/product
         <JsonLd data={breadcrumbLd(crumbs)} />
         {sale !== "available" && own ? <section className="grid min-w-0 gap-3 rounded-ui border border-line bg-white p-4" data-sold>
           <p className="text-block font-bold text-ink">Продано{own.soldAt ? ` ${new Date(own.soldAt).toLocaleDateString("ru-RU")}` : ""}</p>
-          <p className="text-body text-ink-2">Эту деталь уже купили. {sameBody.length ? `Ниже — что ещё есть с ${targetCar?.label ?? "этой машины"}.` : "Оставьте заявку — проверим, нет ли такой же с другой машины."}</p>
+          <p className="text-body text-ink-2">Эту деталь уже купили. {sameBody.length ? `Ниже то, что ещё есть с ${targetCar?.label ?? "этой машины"}.` : "Оставьте заявку, и мы проверим, нет ли такой же с другой машины."}</p>
           {sameBody.length ? <><SectionHeader href={targetCar ? `/catalog/legkovye/${targetCar.slug}` : undefined} linkText="Все детали" title={`Ещё с ${targetCar?.label ?? "этой машины"}`} /><ProductRail products={sameBody} /></> : null}
         </section> : null}
         <ProductDetails car={car} facts={facts} key={product.id} product={product} />

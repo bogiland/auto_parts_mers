@@ -28,7 +28,8 @@ export const sections = {
   // П13: экспорт теперь кнопкой в «Заказах». Раздел скрыт из меню, адрес /admin/export ведёт в «Заказы».
   export: { label: "Экспорт", group: "Финансы", icon: Download, subtitle: "Выгрузка заказов", owner: true, hidden: true },
   pages: { label: "Страницы", group: "Сайт", icon: LayoutTemplate, subtitle: "Текст, фото и порядок страниц сайта", owner: true },
-  news: { label: "Новости", group: "Сайт", icon: FileText, subtitle: "Новости и статьи на сайте", owner: true },
+  // П22: оператору раздел открыт ради заметок о донорах; остальные статьи он не видит и не правит (lib/news.ts).
+  news: { label: "Новости", group: "Сайт", icon: FileText, subtitle: "Новости, статьи и заметки о машинах-донорах" },
   advertising: { label: "Реклама на сайте", group: "Маркетинг", icon: LayoutTemplate, subtitle: "Места, баннеры и отчёты", owner: true },
   users: { label: "Пользователи", group: "Команда", icon: Users, subtitle: "Доступ сотрудников", owner: true },
   settings: { label: "Настройки", group: "Система", icon: Settings, subtitle: "Контакты, часы и курс валют", owner: true },

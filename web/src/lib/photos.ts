@@ -2,7 +2,7 @@
  * Фото детали. src — оригинал, preview — 400 px для списков, thumb — 96 px для ленты галереи.
  * closeup — крупный план номера или дефекта.
  */
-export type Photo = { src: string; closeup: boolean; preview?: string; thumb?: string };
+export type Photo = { src: string; closeup: boolean; preview?: string; thumb?: string; /** П22: что на фото («спереди», «мотор») — для alt. */ alt?: string };
 
 /**
  * Демонабор ссылается на условные картинки /demo/*.svg. Раньше они подменялись одной
@@ -20,7 +20,7 @@ export function parsePhotos(value: unknown): Photo[] {
   return raw
     .map((item) => (typeof item === "string"
       ? { src: item, closeup: false, preview: "", thumb: "" }
-      : { src: String((item as Photo)?.src ?? ""), closeup: Boolean((item as Photo)?.closeup), preview: String((item as Photo)?.preview ?? ""), thumb: String((item as Photo)?.thumb ?? "") }))
+      : { src: String((item as Photo)?.src ?? ""), closeup: Boolean((item as Photo)?.closeup), preview: String((item as Photo)?.preview ?? ""), thumb: String((item as Photo)?.thumb ?? ""), ...((item as Photo)?.alt ? { alt: String((item as Photo).alt).trim().slice(0, 120) } : {}) }))
     .filter((item) => item.src && !notAPhoto(item.src))
     .map((item) => ({ ...item, preview: item.preview && !notAPhoto(item.preview) ? item.preview : "", thumb: item.thumb && !notAPhoto(item.thumb) ? item.thumb : "" }));
 }

@@ -65,7 +65,7 @@ export function CartPage({ products: initialProducts }: { products: Product[] })
                 {product ? <Link className="block text-body font-bold hover:text-accent" href={productPath(product)}>{product.name}</Link> : <span className="text-body font-bold">Товар больше недоступен</span>}
                 {product ? <p className="mt-1 text-meta text-ink-2" data-cart-condition>{[product.condition, product.conditionNote, product.oem ? `OEM ${product.oem}` : "", `арт. ${product.sku}`].filter(Boolean).join(" · ")}</p> : null}
                 {product?.donor ? <p className="mt-1 text-meta text-ink-2">Донор: {product.donor}</p> : null}
-                {!sold ? <p className="mt-2 text-meta text-success">В наличии{product.stock !== undefined ? `, ${product.stock} шт.` : " — уточнит оператор"}</p> : null}
+                {!sold ? <p className="mt-2 text-meta text-success">В наличии{product.stock !== undefined ? `, ${product.stock} шт.` : ", количество уточнит оператор"}</p> : null}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2">
                 {!sold && product?.priceMdl !== null ? <strong className="text-price">{lei((product?.priceMdl ?? 0) * quantity)}</strong> : null}
@@ -85,7 +85,7 @@ export function CartPage({ products: initialProducts }: { products: Product[] })
         <div className="mt-4 flex justify-between gap-3 text-body"><span>Доставка</span><span className="text-right text-ink-2">Самовывоз бесплатно, доставку обговорим по телефону</span></div>
         <div className="mt-4 flex justify-between border-t border-line pt-4 text-price font-bold"><span>Итого</span><span>{lei(total)}</span></div>
         <Link aria-disabled={!count} className={`mt-4 flex h-control w-full items-center justify-center rounded-ui bg-accent text-btn font-bold text-white ${!count ? "pointer-events-none opacity-50" : ""}`} href="/checkout">Оформить заказ</Link>
-        <p className="mt-2 text-center text-meta text-ink-2">Оператор подтвердит наличие и доставку с 8:00 до 20:00</p>
+        <p className="mt-2 text-center text-meta text-ink-2">Оператор подтвердит наличие и доставку в часы звонков: пн–пт 8–20, сб 9–14</p>
       </aside>
     </div>}
     {undone ? <div className="fixed bottom-20 left-4 z-50 flex items-center gap-4 rounded-ui bg-header-dark px-4 py-3 text-body text-white shadow-card desktop:bottom-6" role="status"><span>Удалено</span><button className="font-bold text-white underline" onClick={restore} type="button">Вернуть</button></div> : null}

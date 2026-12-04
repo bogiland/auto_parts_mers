@@ -156,3 +156,5 @@ a.admin-avatar{text-decoration:none;color:inherit}a.admin-avatar:focus-visible{o
 /* Форма «−1» с полем валюты выше прежней: открывается по центру экрана, плашки «Отменить» внизу её не закрывают; под списком — место под плашки. */
 .admin-list:has(.admin-sell-form){padding-bottom:240px}
 .admin-undo-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:0}.admin-undo-bar span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+/* П22: подпись фото донора («что на фото») прямо под кадром. */
+.admin-gallery-item figcaption input{min-width:0;flex:1;height:24px;padding:0 4px;border:1px solid var(--a-border);border-radius:4px;background:var(--a-input);color:inherit;font-size:12px}

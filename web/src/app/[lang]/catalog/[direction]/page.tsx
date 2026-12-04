@@ -34,11 +34,14 @@ export default async function CatalogDirectionPage({ params, searchParams }: Cat
   const direction = getDirectionHome(segment);
   if (direction) {
     // Раздел справочника с тем же адресом, что и направление: его подкатегории и показываем.
-    const own = (await publicCategories()).find((category) => category.slug === direction.slug);
-    const ownCategories = own?.children.map((child) => ({
+    const roots = await publicCategories();
+    const own = roots.find((category) => category.slug === direction.slug);
+    // П21: у автохимии в разделах ещё и масла — это отдельный корневой раздел справочника («Масла»).
+    const extra = direction.slug === "avtohimiya" ? roots.filter((category) => category.slug !== direction.slug && /^масл/i.test(category.name)) : [];
+    const ownCategories = [...extra, ...(own?.children ?? [])].map((child) => ({
       id: child.id, slug: child.slug, name: child.name, productCount: 0,
       image: { alt: child.name, url: child.image }, isVisible: true,
-    })) ?? [];
+    }));
     // Машины и бренды деталей — из общего справочника, одного для меню, каталога и подбора.
     const [makes, partBrands, templates] = await Promise.all([showroomVehicles(), listBrands(), listAttrTemplates()]);
     // Автохимия подбирается по вязкости и допуску — варианты из шаблона характеристик масел.

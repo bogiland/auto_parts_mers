@@ -46,7 +46,7 @@ export default async function AccountPage() {
               <Link className="text-body font-bold text-accent hover:underline" href={`/order/s/${order.token}`}>Статус</Link>
             </div>
           </li>)}</ul>
-        : <p className="mt-2 text-body text-ink-2">Сейчас заказов в работе нет. Все прошлые — в истории заказов.</p>}
+        : <p className="mt-2 text-body text-ink-2">Сейчас заказов в работе нет. Прошлые заказы есть в истории.</p>}
     </section>
   </AccountShell>;
 }

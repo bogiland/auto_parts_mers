@@ -64,7 +64,7 @@ export function ProfileForm({ customer }: { customer: Customer }) {
     const surname = String(form.get("surname") ?? "").trim();
     const email = String(form.get("email") ?? "").trim();
     const found: Errors = {};
-    if (name.length < 2) found.name = "Напишите имя — хотя бы две буквы.";
+    if (name.length < 2) found.name = "Напишите имя, хотя бы две буквы.";
     if (name.length > 60) found.name = "Имя длиннее 60 символов.";
     if (surname.length > 60) found.surname = "Фамилия длиннее 60 символов.";
     if (!emailShape.test(email)) found.email = "Проверьте адрес почты, например mail@example.com.";
@@ -165,7 +165,7 @@ export function PasswordForm() {
         <FieldError error={errors.repeat} />
       </div>
     </div>
-    <p className="mt-3 text-meta text-ink-2">После смены пароля вход на всех устройствах закроется — войдите заново.</p>
+    <p className="mt-3 text-meta text-ink-2">После смены пароля вход на всех устройствах закроется, войдите заново.</p>
     {errors.form && <p className="mt-3 text-body text-accent" role="alert">{errors.form}</p>}
     <button className={`mt-4 ${primary}`} disabled={busy || !ready} type="submit">{busy ? "Меняем…" : "Сменить пароль"}</button>
   </form>;

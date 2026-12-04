@@ -149,7 +149,9 @@ export async function catalogListing(params: SearchParamsRecord, scope: ListingS
   // Поиск по тексту и прочие условия считаются один раз (base), счётчики — уже по этому набору.
   const facetQ = new Params();
   const baseWhere = where(facetQ, filters, scope, { brand: true, allAttrs: true }).join(" AND ");
-  const brandCondition = filters.brands.length ? `brand = ANY(${facetQ.add(filters.brands)}::text[])` : "TRUE";
+  // Параметр бренда добавляется, только если его использует хотя бы один запрос по характеристикам:
+  // лишний параметр без ссылки на него Postgres отвергает («bind message supplies 1 parameters»).
+  const brandCondition = filters.brands.length && filterable.length ? `brand = ANY(${facetQ.add(filters.brands)}::text[])` : "TRUE";
   const attrCondition = (skip?: string) => [...filters.attrs].filter(([key]) => key !== skip)
     .map(([key, wanted]) => `COALESCE(attrs ->> ${facetQ.add(key)}, '') = ANY(${facetQ.add(wanted)}::text[])`).join(" AND ") || "TRUE";
   const facetParts = [`SELECT 'brand' AS kind, brand AS key, '' AS value, COUNT(*)::int AS count, MIN(price_mdl)::int AS min_price FROM base WHERE ${attrCondition()} AND brand <> '' GROUP BY 2`];

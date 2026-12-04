@@ -73,13 +73,13 @@ export function PriceRequest({ product, className = "", label = "Узнать ц
           <button aria-label="Закрыть" className="grid h-10 w-10 shrink-0 place-items-center text-ink-2 hover:text-accent" onClick={() => setOpen(false)} type="button"><X aria-hidden="true" size={20} /></button>
         </div>
         {facts.length ? <ul className="grid gap-1 rounded-ui bg-surface-2 p-3 text-meta text-ink-2">{facts.map((fact) => <li className="break-words" key={fact}>{fact}</li>)}</ul> : null}
-        {sent ? <SentNotice afterHours={sent.afterHours}><p className="mt-1 text-meta text-ink-2">Деталь и номер уже у оператора — пересказывать не придётся.</p></SentNotice> : <form className="grid gap-3" noValidate onSubmit={submit}>
+        {sent ? <SentNotice afterHours={sent.afterHours}><p className="mt-1 text-meta text-ink-2">Деталь и номер уже у оператора, пересказывать не придётся.</p></SentNotice> : <form className="grid gap-3" noValidate onSubmit={submit}>
           <label className="grid gap-1 text-body text-ink">Телефон<PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={showPhoneError} /></label>
-          <label className="grid gap-1 text-body text-ink">Ваша машина<input className="h-control min-w-0 rounded-ui border border-line bg-white px-3 text-body text-ink outline-none focus:border-accent" maxLength={200} onChange={(event) => setCar(event.target.value)} placeholder="Марка, модель, год — если знаете" value={car} /></label>
+          <label className="grid gap-1 text-body text-ink">Ваша машина<input className="h-control min-w-0 rounded-ui border border-line bg-white px-3 text-body text-ink outline-none focus:border-accent" maxLength={200} onChange={(event) => setCar(event.target.value)} placeholder="Марка, модель, год, если знаете" value={car} /></label>
           {human.widget}
           <FormError message={error} />
           <button className="h-control rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:opacity-50" disabled={sending} type="submit">{sending ? "Отправляем…" : "Отправить заявку"}</button>
-          <p className="text-meta text-ink-2">Совместимость оператор сверит по номеру детали. Писать можно в любое время, ответ — с 8:00 до 20:00.</p>
+          <p className="text-meta text-ink-2">Совместимость оператор сверит по номеру детали. Писать можно в любое время, отвечаем в часы звонков: пн–пт 8–20, сб 9–14.</p>
         </form>}
         <ContactLine />
       </div>

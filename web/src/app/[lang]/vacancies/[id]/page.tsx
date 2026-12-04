@@ -8,10 +8,11 @@ import {salaryText,vacancy} from '@/lib/vacancies';
 import {findPage} from '@/lib/pages-db';
 import {getLiveHomepage} from '@/lib/live-catalog';
 import {getSettings} from '@/lib/checkout-db';
+import {fitDescription,fitTitle,pageMetadata,siteName} from '@/lib/seo';
 export const dynamic='force-dynamic';
 const site=(process.env.NEXT_PUBLIC_SITE_URL??'https://naa.md').replace(/\/$/,'');
 
-export async function generateMetadata({params}:{params:Promise<{id:string}>}){const job=await vacancy(Number((await params).id));if(!job)return {};const text=(job.duties||job.description).replace(/\s+/g,' ').slice(0,160);return {title:`${job.title} — вакансия NAA.md`,description:text};}
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){const job=await vacancy(Number((await params).id));if(!job)return {};const text=(job.duties||job.description).replace(/\s+/g,' ').slice(0,160);return pageMetadata({path:`/vacancies/${job.id}`,title:fitTitle([job.title,'вакансия в Слободзее'],await siteName()),description:fitDescription([text])});}
 
 /**
  * П16: страница вакансии по полям и разметка JobPosting для Google. Зарплату в разметку не пишем:

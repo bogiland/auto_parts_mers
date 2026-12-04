@@ -35,9 +35,10 @@ export function missingForPublish(v:Pick<Vacancy,'title'|'duties'|'description'|
 }
 
 export async function vacancies(openOnly=true){return many<Vacancy>(`SELECT * FROM vacancies ${openOnly?`WHERE is_open AND ${notDemo()}`:''} ORDER BY is_open DESC, id DESC`);}
-export async function vacancy(id:number){return one<Vacancy>('SELECT * FROM vacancies WHERE id=$1 AND is_open',[id]);}
+// П21: демо-вакансия не открывается и по прямой ссылке, как и в списке.
+export async function vacancy(id:number){return one<Vacancy>(`SELECT * FROM vacancies WHERE id=$1 AND is_open AND ${notDemo()}`,[id]);}
 const field=(v:unknown,n:number)=>typeof v==='string'?v.trim().slice(0,n):'';
-const money=(v:unknown)=>{if(v===''||v===null||v===undefined)return null;const n=Number(String(v).replace(/\s/g,''));if(!Number.isSafeInteger(n)||n<0||n>10_000_000)throw new Error('Зарплата — целое число рублей.');return n;};
+const money=(v:unknown)=>{if(v===''||v===null||v===undefined)return null;const n=Number(String(v).replace(/\s/g,''));if(!Number.isSafeInteger(n)||n<0||n>10_000_000)throw new Error('Зарплата: целое число рублей.');return n;};
 
 export async function saveVacancy(actor:Staff,data:Record<string,unknown>){
  if(actor.role!=='owner')throw new Error('Доступно только владельцу.');

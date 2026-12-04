@@ -4,18 +4,20 @@
 import Link from "@/components/ui/LocaleLink";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ExternalLink, Eye, EyeOff, Pencil, Plus, Trash, X } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, FileText, Pencil, Plus, Trash, X } from "lucide-react";
 import { ImagePicker } from "@/components/admin/ImagePicker";
 import { money, staffCall, when } from "@/components/admin/staff-client";
 import { MoneyInput, emptyMoney, moneyRub, type MoneyValue, type RatesView } from "@/components/admin/MoneyInput";
 import { ExpenseForm, original, type CategoryOption, type ExpenseView } from "@/components/admin/money/ExpensesBoard";
 import type { VehicleMake } from "@/lib/reference-db";
 
-type Photo = { src: string; closeup: boolean; preview?: string; thumb?: string };
+type Photo = { src: string; closeup: boolean; preview?: string; thumb?: string; alt?: string };
+/** П22: подсказки к подписи фото донора — из неё alt в заметке. */
+const photoHints = ["спереди", "сбоку", "сзади", "салон", "мотор", "табличка", "багажник", "приборная панель"];
 type Donor = {
   id: string; makeId: string | null; modelId: string | null; generationId: string | null;
   make: string; model: string; generation: string; year: number | null; engine: string; mileage: number | null;
-  note: string; photos: Photo[]; visible: boolean; parts: number; createdAt: string;
+  note: string; photos: Photo[]; visible: boolean; parts: number; createdAt: string; dismantleReason: string;
 };
 type Draft = Omit<Donor, "year" | "mileage" | "parts" | "createdAt"> & { year: string; mileage: string };
 /** П12: деньги по машине. Приходят только владельцу; у оператора null — сумм он не видит. */
@@ -24,7 +26,7 @@ type Finance = { invested: number; sold: number; partsLeft: number; unitsLeft: n
 const label = (donor: { make: string; model: string; generation: string; year: number | null }) =>
   [donor.make, donor.model, donor.generation, donor.year ? String(donor.year) : ""].filter(Boolean).join(" ");
 
-const empty: Draft = { id: "", makeId: null, modelId: null, generationId: null, make: "", model: "", generation: "", year: "", engine: "", mileage: "", note: "", photos: [], visible: true };
+const empty: Draft = { id: "", makeId: null, modelId: null, generationId: null, make: "", model: "", generation: "", year: "", engine: "", mileage: "", note: "", photos: [], visible: true, dismantleReason: "" };
 
 export function DonorsBoard({ donors, makes, finance = null, rates = { USD: null, EUR: null, MDL: null }, categories = [] }: {
   donors: Donor[]; makes: VehicleMake[]; finance?: Record<string, Finance> | null; rates?: RatesView; categories?: CategoryOption[];
@@ -69,6 +71,15 @@ export function DonorsBoard({ donors, makes, finance = null, rates = { USD: null
     finally { setBusy(false); }
   }
 
+  // П22: черновик заметки из полей донора; если заметка уже есть — открываем её.
+  async function createNote(donorId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const note = await staffCall<{ id: number; slug: string; created: boolean }>("parts", { action: "donor-note", donorId });
+      router.push(`/admin/news?article=${note.id}`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось создать заметку"); setBusy(false); }
+  }
+
   return <section className="admin-card">
     <div className="admin-row">
       <div>
@@ -96,6 +107,7 @@ export function DonorsBoard({ donors, makes, finance = null, rates = { USD: null
         </div>
         {!donor.visible && <span className="admin-chip" data-status="closed">скрыт</span>}
         <div className="admin-tree-actions">
+          <button aria-label="Создать заметку" className="admin-icon-button" data-donor-note={donor.id} disabled={busy} onClick={() => void createNote(donor.id)} title="Создать заметку" type="button"><FileText size={16} /></button>
           {donor.visible && <Link aria-label="Открыть страницу машины" className="admin-icon-button" href={`/donors/${donor.id}`} target="_blank"><ExternalLink size={16} /></Link>}
           <button aria-label={donor.visible ? "Скрыть" : "Показать"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "save-donor", ...donor, year: donor.year ?? "", mileage: donor.mileage ?? "", visible: !donor.visible, photos: donor.photos }, donor.visible ? "Машина скрыта" : "Машина снова на сайте"))} type="button">{donor.visible ? <Eye size={16} /> : <EyeOff size={16} />}</button>
           <button aria-label="Изменить" className="admin-icon-button" onClick={() => openDraft({ ...donor, year: donor.year === null ? "" : String(donor.year), mileage: donor.mileage === null ? "" : String(donor.mileage) })} type="button"><Pencil size={16} /></button>
@@ -114,14 +126,16 @@ export function DonorsBoard({ donors, makes, finance = null, rates = { USD: null
           <label className="admin-field">Год<input max={new Date().getFullYear() + 1} min="1950" onChange={(event) => setDraft({ ...draft, year: event.target.value })} type="number" value={draft.year} /></label>
           <label className="admin-field">Двигатель<input onChange={(event) => setDraft({ ...draft, engine: event.target.value })} placeholder="OM651 2.1 дизель" value={draft.engine} /></label>
           <label className="admin-field">Пробег, км<input min="0" onChange={(event) => setDraft({ ...draft, mileage: event.target.value })} type="number" value={draft.mileage} /></label>
+          <label className="admin-field admin-field-wide">Причина разборки<input data-field="dismantle-reason" maxLength={120} onChange={(event) => setDraft({ ...draft, dismantleReason: event.target.value })} placeholder="после ДТП, задний удар" value={draft.dismantleReason} /></label>
           <label className="admin-field admin-field-wide">Заметка для страницы машины<textarea onChange={(event) => setDraft({ ...draft, note: event.target.value })} rows={2} value={draft.note} /></label>
           <label className="admin-field admin-field-check"><input checked={draft.visible} onChange={(event) => setDraft({ ...draft, visible: event.target.checked })} type="checkbox" />Показывать страницу машины на сайте</label>
         </div>
+        <datalist id="donor-photo-hints">{photoHints.map((hint) => <option key={hint} value={hint} />)}</datalist>
         <datalist id="donor-makes">{makes.map((make) => <option key={make.id} value={make.name} />)}</datalist>
         {draft.photos.length > 0 && <div className="admin-gallery-grid">{draft.photos.map((photo, index) => <figure className="admin-gallery-item" key={photo.src}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img alt="" decoding="async" height={160} loading="lazy" src={photo.preview || photo.src} width={160} />
-          <figcaption><button aria-label="Удалить фото" className="admin-icon-button" onClick={() => setDraft({ ...draft, photos: draft.photos.filter((_, position) => position !== index) })} type="button"><Trash size={14} /></button></figcaption>
+          <figcaption><input aria-label={`Что на фото ${index + 1}`} data-photo-alt={index} list="donor-photo-hints" maxLength={120} onChange={(event) => setDraft({ ...draft, photos: draft.photos.map((item, position) => position === index ? { ...item, alt: event.target.value } : item) })} placeholder="Что на фото" value={photo.alt ?? ""} /><button aria-label="Удалить фото" className="admin-icon-button" onClick={() => setDraft({ ...draft, photos: draft.photos.filter((_, position) => position !== index) })} type="button"><Trash size={14} /></button></figcaption>
         </figure>)}</div>}
         {draft.photos.length < 8 && <ImagePicker label="Фото машины" onChange={(next) => { const src = next.donor; if (src) setDraft({ ...draft, photos: [...draft.photos, { src, closeup: false, preview: next.preview ?? "" }] }); }} presets={["donor"]} previewPreset="part-preview" value={{}} />}
         {owner && <DonorMoney categories={categories} donorExpenses={donorExpenses?.donorId === draft.id ? donorExpenses.rows : null} draft={draft} finance={draft.id ? finance?.[draft.id] ?? null : null} onAdd={(initial) => setExpense(initial)} purchase={purchase} rates={rates} setPurchase={setPurchase} />}

@@ -93,7 +93,7 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
     if (selectedDelivery?.needsAddress && !address.trim()) next.address = "Укажите адрес доставки.";
     if (restricted && !restrictedAgreed) next.restrictedAgreed = "Подтвердите условие для агрегатов.";
     if (!count || invalidStock) next.items = "Товар недоступен или количество изменилось. Проверьте корзину.";
-    if (!human.ready) next.human = human.mode === "unavailable" ? "Проверка временно недоступна. Позвоните нам — оформим заказ по телефону." : "Подтвердите, что вы не робот.";
+    if (!human.ready) next.human = human.mode === "unavailable" ? "Проверка временно недоступна. Позвоните нам, оформим заказ по телефону." : "Подтвердите, что вы не робот.";
     setErrors(next);
     const first = (Object.keys(next) as Field[])[0];
     if (first) { focusError(first); return; }
@@ -116,7 +116,7 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
       setOrder(result as OrderResult);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
-      setErrors({ submit: "Связь прервалась. Повторите отправку — заказ не продублируется." });
+      setErrors({ submit: "Связь прервалась. Повторите отправку: заказ не продублируется." });
       focusError("submit");
     } finally { pendingRef.current = false; setPending(false); }
   }
@@ -138,7 +138,7 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
       <div className="min-w-0 space-y-4 desktop:col-span-2">
         <section className="rounded-ui bg-white p-4 md:p-6"><h2 className="mb-4 text-block font-bold">1. Контакты</h2>
           {account
-            ? <p className="mb-4 rounded-ui bg-surface-2 p-3 text-meta text-ink-2">Вы вошли как {account.name}. Имя, телефон и адрес подставлены из кабинета — поправьте, если нужно.</p>
+            ? <p className="mb-4 rounded-ui bg-surface-2 p-3 text-meta text-ink-2">Вы вошли как {account.name}. Имя, телефон и адрес подставлены из кабинета, поправьте, если нужно.</p>
             : <p className="mb-4 rounded-ui bg-surface-2 p-3 text-meta text-ink-2"><Link className="font-bold text-accent hover:underline" href="/login?next=/checkout">Войдите в кабинет</Link>, чтобы не вводить данные каждый раз. Можно оформить заказ и без входа.</p>}
           <div className="grid gap-4 md:grid-cols-2"><label className="block text-body" data-field="name">Имя<input autoComplete="name" className="mt-2 h-control w-full rounded-ui border border-line px-3 outline-accent" onChange={(event) => setName(event.target.value)} value={name} />{error("name")}</label><div className="text-body" data-field="phone"><span>Телефон</span><div className="mt-2"><PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={Boolean(shownErrors.phone)} /></div>{error("phone")}</div></div>
           <fieldset className="mt-4" data-field="contactMethod"><legend className="mb-2 text-body">Как связаться</legend><div className="flex flex-wrap gap-3">{[["call", "Звонок"], ["viber", "Viber"], ["telegram", "Telegram"]].map(([id, title]) => <label className="flex items-center gap-2 text-body" key={id}><input checked={contactMethod === id} name="contact" onChange={() => setContactMethod(id)} type="radio" />{title}</label>)}</div></fieldset>

@@ -106,8 +106,8 @@ export function CustomerLoginForm() {
     {errors.form && <p className="text-body text-accent" role="alert">{errors.form}</p>}
     <button className={button} disabled={busy || !ready} type="submit">{busy ? "Входим…" : "Войти"}</button>
     <p className="text-body text-ink-2">Нет кабинета? <Link className="font-bold text-accent hover:underline" href={`/register?next=${encodeURIComponent(next)}`}>Зарегистрироваться</Link></p>
-    <p className="rounded-ui bg-surface-2 p-3 text-meta text-ink-2">Кабинет нужен, чтобы видеть свои заказы и адреса в одном месте. Купить деталь можно и без него: оформите заказ, оператор перезвонит с 8:00 до 20:00, а статус заказа откроется по ссылке.</p>
-    <p className="text-meta text-ink-2">Забыли пароль? Позвоните оператору — он проверит вас по заказам и поможет войти. Автоматического восстановления по почте пока нет.</p>
+    <p className="rounded-ui bg-surface-2 p-3 text-meta text-ink-2">Кабинет нужен, чтобы видеть свои заказы и адреса в одном месте. Купить деталь можно и без него: оформите заказ, оператор перезвонит в часы звонков (пн–пт 8–20, сб 9–14), а статус заказа откроется по ссылке.</p>
+    <p className="text-meta text-ink-2">Забыли пароль? Позвоните оператору: он проверит вас по заказам и поможет войти. Автоматического восстановления по почте пока нет.</p>
   </form>;
 }
 
@@ -131,7 +131,7 @@ export function CustomerRegisterForm() {
       agreed: form.get("agreed") === "on",
     };
     const found: Errors = {};
-    if (values.name.length < 2) found.name = "Напишите имя — хотя бы две буквы.";
+    if (values.name.length < 2) found.name = "Напишите имя, хотя бы две буквы.";
     if (values.name.length > 60) found.name = "Имя длиннее 60 символов.";
     if (values.surname.length > 60) found.surname = "Фамилия длиннее 60 символов.";
     if (!emailShape.test(values.email)) found.email = "Проверьте адрес почты, например mail@example.com.";
@@ -187,7 +187,7 @@ export function CustomerRegisterForm() {
         <FieldError error={errors.repeat} />
       </div>
     </div>
-    <p className="text-meta text-ink-2">Пароль — не короче восьми символов. Телефон выберите со своим кодом страны: по нему оператор подтверждает заказ.</p>
+    <p className="text-meta text-ink-2">Пароль не короче восьми символов. Телефон выберите со своим кодом страны: по нему оператор подтверждает заказ.</p>
     <div>
       <label className="flex gap-2 text-meta text-ink-2"><input className="mt-1" name="agreed" type="checkbox" /><span>Согласен на обработку <Link className="underline hover:text-ink" href="/privacy">персональных данных</Link>. Телефон нужен оператору, чтобы подтвердить заказ.</span></label>
       <FieldError error={errors.agreed} />

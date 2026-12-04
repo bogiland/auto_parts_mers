@@ -413,3 +413,23 @@ BEGIN
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION naa_touch_updated_at()', t || '_touch', t);
   END LOOP;
 END $$;
+
+-- П22. Заметки о донорах. Причина разборки — необязательное поле донора (старые записи получают пустую строку).
+ALTER TABLE donors ADD COLUMN IF NOT EXISTS dismantle_reason text NOT NULL DEFAULT '';
+-- Дата обновления статьи — для dateModified в разметке Article. У старых статей берётся дата публикации.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='news_articles' AND column_name='updated_at') THEN
+    ALTER TABLE news_articles ADD COLUMN updated_at timestamptz;
+    UPDATE news_articles SET updated_at = published_at;
+    ALTER TABLE news_articles ALTER COLUMN updated_at SET DEFAULT now();
+  END IF;
+END $$;
+DROP TRIGGER IF EXISTS news_articles_touch ON news_articles;
+CREATE TRIGGER news_articles_touch BEFORE UPDATE ON news_articles FOR EACH ROW EXECUTE FUNCTION naa_touch_updated_at();
+-- Старые адреса статей: при смене адреса прежний ведёт на новый постоянным 301.
+CREATE TABLE IF NOT EXISTS news_slug_history (
+  slug text PRIMARY KEY,
+  article_id integer NOT NULL REFERENCES news_articles(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);

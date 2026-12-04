@@ -6,6 +6,7 @@ import { addPart, donorCostRows, findDuplicate, partById, partMoney, priceHint, 
 import { listStockMoves, sellOffline, undoStockMove } from "@/lib/orders-db";
 import { addFitment, fitmentsOf, removeFitment } from "@/lib/attributes-db";
 import { listBrands, listPartTypes, saveBrand, savePartType } from "@/lib/reference-db";
+import { createDonorNote } from "@/lib/donor-notes";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,8 @@ export async function POST(request: Request) {
   try {
     switch (body.action) {
       case "save-donor": return json({ ok: true, id: (await saveDonor(actor, body)) });
+      // П22: «Создать заметку» в карточке донора — черновик статьи из полей машины (или уже созданная заметка).
+      case "donor-note": return json({ ok: true, ...(await createDonorNote(actor, String(body.donorId ?? ""))) });
       case "add-part": return json({ ok: true, ...(await addPart(actor, body)) });
       case "update-part": (await updatePart(actor, body)); break;
       case "part-photos": return json({ ok: true, photos: (await setPartPhotos(actor, String(body.id), body.photos)) });

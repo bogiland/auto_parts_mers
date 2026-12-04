@@ -42,7 +42,7 @@ export function productDescription(part: PartRow, sale: SaleState, identity = pa
     `${identity ? `Артикул ${identity}: ` : ""}${typeName(part)}`,
     isNew(part) ? `${part.nameRu}${part.brandName ? `, ${part.brandName}` : ""}, новая` : `${typeName(part)} б/у${car ? ` с ${car}${donor?.engine ? `, ${donor.engine}` : ""}` : ""}`,
     part.oem ? `OEM ${spacedOem(part.oem)}` : "",
-    sale === "available" ? `${price}, в наличии на складе в Слободзее` : "Продано. Похожие детали с этой машины — на странице",
+    sale === "available" ? `${price}, в наличии на складе в Слободзее` : "Продано. Похожие детали с этой машины есть на странице",
     "Доставка по ПМР и Молдове",
   ]);
 }

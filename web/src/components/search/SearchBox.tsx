@@ -195,7 +195,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
               const index = items.findIndex((item) => item.id === `brand-${brand.slug}`);
               return <Link aria-selected={activeIndex === index} className={`block px-3 py-2 text-body text-ink ${activeIndex === index ? "bg-surface-2" : "hover:bg-surface-2"}`} href={`/search?q=${encodeURIComponent(query)}&brand=${encodeURIComponent(brand.name)}&from_global=true`} id={`${listId}-brand-${brand.slug}`} key={brand.slug} onClick={close} role="option"><Highlight query={query} value={brand.name} /></Link>;
             })}</div> : null}
-            {isEmpty ? <div className="p-4"><p className="text-body text-ink">Ничего не нашли — эксперт подберёт бесплатно</p><Link className="mt-3 inline-flex h-btn items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" href="/#expert-request" onClick={close}>Оставить заявку</Link></div> : null}
+            {isEmpty ? <div className="p-4"><p className="text-body text-ink">Ничего не нашли. Оператор подберёт деталь бесплатно</p><Link className="mt-3 inline-flex h-btn items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" href="/#expert-request" onClick={close}>Оставить заявку</Link></div> : null}
           </section>
         ) : null}
       </form>

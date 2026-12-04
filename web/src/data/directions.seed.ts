@@ -10,6 +10,9 @@ export interface DirectionHomeDefinition {
   brands: string[];
   categoryIds: string[];
   productOffset: number;
+  /** П21: текст внизу страницы направления — свой у каждого направления. */
+  seoHeading: string;
+  seoText: string[];
 }
 
 export const directionHomes: DirectionHomeDefinition[] = [
@@ -17,12 +20,17 @@ export const directionHomes: DirectionHomeDefinition[] = [
     slug: "legkovye",
     name: "Легковые запчасти",
     pageTitle: "Запчасти для легковых автомобилей",
-    description: "Запчасти для легковых автомобилей: подбор по марке, модели и артикулу.",
+    description: "Б/у детали с машин-доноров на складе в Слободзее и новые расходники. Подбор по марке, модели и номеру детали.",
     selectionTitle: "Подберём запчасть для легкового авто",
     selectionHint: "Укажите марку, модель или артикул детали.",
     brands: ["Audi", "BMW", "Chevrolet", "Citroën", "Ford", "Honda", "Hyundai", "Kia", "Mazda", "Mercedes-Benz", "Mitsubishi", "Nissan", "Opel", "Renault", "Skoda", "Toyota", "Volkswagen", "Volvo"],
     categoryIds: ["category-engine", "category-brakes", "category-suspension", "category-transmission", "category-electrical", "category-cooling", "category-body", "category-interior", "category-exhaust"],
     productOffset: 0,
+    seoHeading: "Б/у запчасти с разборки и новые расходники",
+    seoText: [
+      "Детали снимаем с машин-доноров на нашей площадке в Слободзее, рядом продаём новые фильтры, масла и другие расходники. Начните с марки и модели в подборе или введите номер детали в поиске.",
+      "Если не уверены, что деталь подойдёт, оставьте заявку: оператор сверит номер с вашей машиной.",
+    ],
   },
   {
     slug: "avtohimiya",
@@ -32,19 +40,27 @@ export const directionHomes: DirectionHomeDefinition[] = [
     selectionTitle: "Подберём масло или автохимию",
     selectionHint: "Укажите марку, модель, двигатель или нужный допуск.",
     brands: ["Addinol", "Areol", "Bardahl", "Castrol", "Comma", "Febi", "Liqui Moly", "Mannol", "Motul", "Ravenol", "Sintec", "Total", "Valvoline", "Wolf", "ZIC"],
-    categoryIds: ["category-transmission", "category-filters", "category-cooling", "category-interior", "category-electrical", "category-exhaust"],
+    // П21: у автохимии только свои разделы (масла, антифризы, жидкости). Своего раздела нет — пусто, а не тормоза и кузов.
+    categoryIds: [],
     productOffset: 1,
+    seoHeading: "Масла и автохимия со склада в Слободзее",
+    seoText: [
+      "Моторные и трансмиссионные масла, антифризы, тормозные жидкости и средства ухода за машиной. Масло удобнее подбирать по вязкости и допуску производителя.",
+      "Если не знаете нужный допуск, оставьте заявку: оператор подскажет по марке и мотору.",
+    ],
   },
   {
     slug: "gruzovye",
     name: "Грузовые запчасти",
     pageTitle: "Запчасти для грузовых автомобилей",
-    description: "Расходники и детали для грузовой техники с подбором по VIN и модели.",
+    description: "Расходники и детали для грузовой техники с подбором по модели и номеру детали.",
     selectionTitle: "Подберём запчасть для грузового авто",
-    selectionHint: "Укажите VIN, марку грузовика или номер детали.",
+    selectionHint: "Укажите марку грузовика или номер детали.",
     brands: ["DAF", "Iveco", "MAN", "Mercedes-Benz Trucks", "Renault Trucks", "Scania", "Volvo Trucks", "КамАЗ", "МАЗ"],
     categoryIds: ["category-engine", "category-brakes", "category-suspension", "category-transmission", "category-bearings", "category-filters"],
     productOffset: 3,
+    seoHeading: "Запчасти для грузовых автомобилей",
+    seoText: ["Расходники и детали для грузовой техники. Начните с марки грузовика или номера детали, а если нужной позиции нет, оставьте заявку."],
   },
 ];
 
@@ -90,6 +106,7 @@ export function getDirectionHome(slug: string) {
 }
 
 export function categoriesForDirection(categories: Category[], direction: DirectionHomeDefinition) {
+  if (!direction.categoryIds.length) return [];
   const picked = direction.categoryIds
     .map((id) => categories.find((category) => category.id === id))
     .filter((category): category is Category => Boolean(category));

@@ -82,7 +82,7 @@ export default async function DonorPage({ params }: Props) {
             <div className="flex gap-2"><dt className="text-ink-2">Деталей на складе:</dt><dd className="font-medium text-ink">{available.length}</dd></div>
           </dl>
           {donor.note && <p className="mt-4 text-body text-ink-2">{donor.note}</p>}
-          <p className="mt-4 text-meta text-ink-2">Состояние каждой детали указано в её карточке. Что не выложено — спросите у оператора, он видит машину на площадке.</p>
+          <p className="mt-4 text-meta text-ink-2">Состояние каждой детали указано в её карточке. Если нужной детали нет в списке, спросите оператора, он видит машину на площадке.</p>
         </div>
       </section>
 
@@ -90,8 +90,8 @@ export default async function DonorPage({ params }: Props) {
         <h2 className="text-section font-bold text-ink">Детали с этой машины</h2>
         {available.length
           ? <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-3 desktop:grid-cols-4">{(await toStoreProducts(available)).map((product) => <ProductCard key={product.id} product={product} />)}</div>
-          : <p className="mt-2 text-body text-ink-2">Сейчас с этой машины ничего не выложено. Напишите, что нужно — посмотрим на месте.</p>}
-        {sold.length > 0 && <p className="mt-4 text-meta text-ink-2">Ещё {sold.length} дет. с этой машины уже проданы — их страницы остаются открытыми.</p>}
+          : <p className="mt-2 text-body text-ink-2">Сейчас с этой машины ничего не выложено. Напишите, что нужно, и мы посмотрим на месте.</p>}
+        {sold.length > 0 && <p className="mt-4 text-meta text-ink-2">Ещё {sold.length} дет. с этой машины уже проданы, их страницы остаются открытыми.</p>}
       </section>
 
       <DonorRequest vehicle={title} />

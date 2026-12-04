@@ -24,7 +24,7 @@ export function SitePageView({ page, settings, donors }: { page: SitePage; setti
             <p className="mt-2 text-body text-ink-2">{[donor.engine, donor.mileage !== null ? `${donor.mileage.toLocaleString("ru-RU")} км` : ""].filter(Boolean).join(" · ") || "Мотор и пробег уточнит оператор"}</p>
             <Link className="mt-4 inline-flex h-11 items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" href={`/donors/${donor.id}`}>Детали с этой машины</Link>
           </div>
-        </article>) : <p className="rounded-ui bg-white p-4 text-body text-ink-2 shadow-card">Машины на разборке скоро появятся здесь. Пока оставьте заявку — подберём деталь по складу.</p>}
+        </article>) : <p className="rounded-ui bg-white p-4 text-body text-ink-2 shadow-card">Машины на разборке скоро появятся здесь. Пока оставьте заявку, и мы подберём деталь по складу.</p>}
       </div> : <div className="min-w-0 rounded-ui bg-white p-4 shadow-card desktop:col-span-2 desktop:p-8">
         {page.image && <div className="relative mb-6 aspect-[16/9] overflow-hidden rounded-ui bg-surface-2">
           <Image alt={page.titleRu} className="object-cover" fill sizes="(min-width: 1200px) 760px, 100vw" src={page.image} />

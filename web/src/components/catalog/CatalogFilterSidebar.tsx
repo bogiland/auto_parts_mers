@@ -112,7 +112,7 @@ export function CatalogFilterForm({ action, attrFacets = [], baseParams, brands,
       <label className="flex items-center gap-2 text-body text-ink"><input defaultChecked={filters.availability === "in_stock"} name="availability" type="checkbox" value="in_stock" />В наличии</label>
     </fieldset>
     <button aria-live="polite" className="h-btn w-full rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:opacity-60" disabled={counting} type="submit">
-      {count > 0 ? `Показать ${count}` : "Ничего не найдено — показать"}
+      {count > 0 ? `Показать ${count}` : "Ничего не найдено, показать"}
     </button>
   </form>;
 }

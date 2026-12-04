@@ -80,7 +80,7 @@ export function VehiclePicker({ makes = [] }: { makes?: PickerMake[] }) {
           {generationOptions.length > 1 ? <Field disabled={!model} label="Кузов" onChange={setGeneration} options={generationOptions} value={generation} /> : null}
         </div>
         <button className="mt-3 ml-auto inline-flex h-btn items-center gap-2 rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:bg-ink-3" disabled={!brand || !model} onClick={findVehicle} type="button"><Search size={16} />Найти</button>
-      </> : <p className="mt-3 text-body text-ink-2">Пока нет машин с доступными деталями. Оставьте заявку — эксперт подберёт деталь вручную.</p>}
+      </> : <p className="mt-3 text-body text-ink-2">Пока нет машин с доступными деталями. Оставьте заявку, и оператор подберёт деталь вручную.</p>}
     </div>
   </div></div>;
 }
