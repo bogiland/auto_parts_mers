@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 
 import { ChevronDown } from "lucide-react";
 import Link from "@/components/ui/LocaleLink";
@@ -8,12 +9,11 @@ import { useHumanCheck } from "@/components/forms/HumanCheck";
 import { clearCart, useCart } from "@/lib/cart-store";
 import type { CheckoutSettings, OrderResult } from "@/lib/checkout-db";
 import { OrderReceipt } from "./OrderReceipt";
-import { formatRub } from "@/lib/money";
+import { usePrice } from "@/components/layout/LocaleProvider";
 
 export type CheckoutAccount = { customer: { name: string; surname: string; phone: string }; addresses: { street: string; city: string; isDefault: boolean }[] } | null;
 export type CatalogItem = { id: string; name: string; priceMdl: number | null; priceRub: number | null; stock: number; priceMode: string; returnRestricted: boolean };
 type Field = "name" | "phone" | "contactMethod" | "deliveryMethod" | "address" | "paymentMethod" | "comment" | "agreed" | "restrictedAgreed" | "items" | "human" | "submit";
-const money = formatRub;
 const itemWord = (count: number) => count % 10 === 1 && count % 100 !== 11 ? "товар" : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? "товара" : "товаров";
 
 /**
@@ -23,6 +23,7 @@ const itemWord = (count: number) => count % 10 === 1 && count % 100 !== 11 ? "т
  * (корзина собрана до появления копии в куке).
  */
 export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }: { initialSettings: CheckoutSettings; initialCatalog: CatalogItem[]; initialAccount: CheckoutAccount }) {
+  const money = usePrice();
   const cart = useCart();
   const settings = initialSettings;
   const [catalog, setCatalog] = useState<CatalogItem[]>(initialCatalog);
@@ -134,20 +135,20 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
 
   return <main className="container-site min-h-screen bg-surface-2 py-6 pb-48 text-ink desktop:pb-8">
     <h1 className="mb-6 text-section font-bold">Оформление заказа</h1>
-    {!cart.loaded || (resolving && !loadError) ? <div className="grid gap-4" aria-label="Загрузка оформления"><div className="h-32 animate-pulse rounded-ui bg-line" /><div className="h-32 animate-pulse rounded-ui bg-line" /></div> : loadError || cart.error ? <div className="rounded-ui bg-white p-6 text-body">Не удалось загрузить оформление. <button className="text-accent underline" onClick={() => window.location.reload()} type="button">Повторить</button></div> : !count ? <div className="rounded-ui bg-white p-6 text-body">В корзине пока пусто. <Link className="inline-flex min-h-11 items-center text-accent underline" href="/catalog/legkovye">Перейти в каталог</Link></div> : <form className="checkout-form grid gap-6 desktop:grid-cols-3" noValidate onSubmit={submit}>
+    {!cart.loaded || (resolving && !loadError) ? <div className="grid gap-4" aria-label="Загрузка оформления"><div className="h-32 animate-pulse rounded-ui bg-line" /><div className="h-32 animate-pulse rounded-ui bg-line" /></div> : loadError || cart.error ? <div className="rounded-ui bg-white p-6 text-body">Не удалось загрузить оформление. <button className="text-accent underline" onClick={() => window.location.reload()} type="button">Повторить</button></div> : !count ? <div className="rounded-ui bg-white p-6 text-body">В корзине пока пусто. <Link className="inline-flex min-h-11 items-center text-accent underline" href="/catalog/legkovye"><T text="Перейти в каталог" /></Link></div> : <form className="checkout-form grid gap-6 desktop:grid-cols-3" noValidate onSubmit={submit}>
       <div className="min-w-0 space-y-4 desktop:col-span-2">
         <section className="rounded-ui bg-white p-4 md:p-6"><h2 className="mb-4 text-block font-bold">1. Контакты</h2>
           {account
             ? <p className="mb-4 rounded-ui bg-surface-2 p-3 text-meta text-ink-2">Вы вошли как {account.name}. Имя, телефон и адрес подставлены из кабинета, поправьте, если нужно.</p>
             : <p className="mb-4 rounded-ui bg-surface-2 p-3 text-meta text-ink-2"><Link className="font-bold text-accent hover:underline" href="/login?next=/checkout">Войдите в кабинет</Link>, чтобы не вводить данные каждый раз. Можно оформить заказ и без входа.</p>}
-          <div className="grid gap-4 md:grid-cols-2"><label className="block text-body" data-field="name">Имя<input autoComplete="name" className="mt-2 h-control w-full rounded-ui border border-line px-3 outline-accent" onChange={(event) => setName(event.target.value)} value={name} />{error("name")}</label><div className="text-body" data-field="phone"><span>Телефон</span><div className="mt-2"><PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={Boolean(shownErrors.phone)} /></div>{error("phone")}</div></div>
+          <div className="grid gap-4 md:grid-cols-2"><label className="block text-body" data-field="name"><T text="Имя" /><input autoComplete="name" className="mt-2 h-control w-full rounded-ui border border-line px-3 outline-accent" onChange={(event) => setName(event.target.value)} value={name} />{error("name")}</label><div className="text-body" data-field="phone"><span><T text="Телефон" /></span><div className="mt-2"><PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={Boolean(shownErrors.phone)} /></div>{error("phone")}</div></div>
           <fieldset className="mt-4" data-field="contactMethod"><legend className="mb-2 text-body">Как связаться</legend><div className="flex flex-wrap gap-3">{[["call", "Звонок"], ["viber", "Viber"], ["telegram", "Telegram"]].map(([id, title]) => <label className="flex items-center gap-2 text-body" key={id}><input checked={contactMethod === id} name="contact" onChange={() => setContactMethod(id)} type="radio" />{title}</label>)}</div></fieldset>
         </section>
         <section className="rounded-ui bg-white p-4 md:p-6"><h2 className="mb-4 text-block font-bold">2. Получение</h2><fieldset data-field="deliveryMethod"><legend className="sr-only">Способ получения</legend>{settings?.deliveryMethods.map((option) => <label className="mb-3 flex cursor-pointer gap-3 rounded-ui border border-line p-3" key={option.id}><input checked={deliveryMethod === option.id} name="delivery" onChange={() => setDeliveryMethod(option.id)} type="radio" /><span className="text-body"><strong className="block">{option.title}</strong><span className="text-meta text-ink-2">{option.description}</span></span></label>)}{error("deliveryMethod")}</fieldset>
           {selectedDelivery?.needsAddress ? <label className="block text-body" data-field="address">Адрес доставки<input autoComplete="street-address" className="mt-2 h-control w-full rounded-ui border border-line px-3 outline-accent" onChange={(event) => setAddress(event.target.value)} value={address} />{error("address")}</label> : null}
         </section>
         <section className="rounded-ui bg-white p-4 md:p-6"><h2 className="mb-4 text-block font-bold">3. Оплата</h2><fieldset data-field="paymentMethod"><legend className="sr-only">Способ оплаты</legend>{settings?.paymentMethods.map((option) => <label className="mb-3 flex items-center gap-3 text-body" key={option.id}><input checked={paymentMethod === option.id} name="payment" onChange={() => setPaymentMethod(option.id)} type="radio" />{option.title}</label>)}{error("paymentMethod")}</fieldset>
-          <label className="mt-4 block text-body" data-field="comment">Комментарий<textarea className="mt-2 min-h-24 w-full rounded-ui border border-line p-3 outline-accent" onChange={(event) => setComment(event.target.value)} value={comment} />{error("comment")}</label>
+          <label className="mt-4 block text-body" data-field="comment"><T text="Комментарий" /><textarea className="mt-2 min-h-24 w-full rounded-ui border border-line p-3 outline-accent" onChange={(event) => setComment(event.target.value)} value={comment} />{error("comment")}</label>
           
           
         </section>
@@ -156,8 +157,8 @@ export function CheckoutPage({ initialSettings, initialCatalog, initialAccount }
       </div>
       <aside className="self-start rounded-ui bg-white p-4 shadow-card desktop:sticky desktop:top-6 desktop:p-6">
         <button aria-expanded={expanded} className="flex w-full items-center justify-between gap-3 text-left text-body font-bold desktop:hidden" onClick={() => setExpanded(!expanded)} type="button">{count} {itemWord(count)} · {money(total)} <ChevronDown className={expanded ? "rotate-180" : ""} size={18} /></button>
-        <div className={expanded ? "mt-4 desktop:mt-0" : "hidden desktop:block"}><h2 className="hidden text-block font-bold desktop:block">Ваш заказ</h2>{rows.map(({ item, product }) => <div className="mt-3 flex justify-between gap-3 text-body" key={item.id}><span>{product?.name ?? item.id} × {item.quantity}</span><span className="shrink-0">{money((product?.priceMdl ?? 0) * item.quantity)}</span></div>)}</div>
-        <div className={`mt-4 border-t border-line pt-4 text-body ${expanded ? "block" : "hidden desktop:block"}`}><div className="flex justify-between"><span>Товары ({count})</span><span>{money(total)}</span></div><div className="mt-3 flex justify-between"><span>Доставка</span><span className="text-ink-2">Уточнит оператор</span></div><div className="mt-4 flex justify-between font-bold"><span>Итого за товары</span><span>{money(total)}</span></div></div>
+        <div className={expanded ? "mt-4 desktop:mt-0" : "hidden desktop:block"}><h2 className="hidden text-block font-bold desktop:block"><T text="Ваш заказ" /></h2>{rows.map(({ item, product }) => <div className="mt-3 flex justify-between gap-3 text-body" key={item.id}><span>{product?.name ?? item.id} × {item.quantity}</span><span className="shrink-0">{money((product?.priceMdl ?? 0) * item.quantity)}</span></div>)}</div>
+        <div className={`mt-4 border-t border-line pt-4 text-body ${expanded ? "block" : "hidden desktop:block"}`}><div className="flex justify-between"><span>Товары ({count})</span><span>{money(total)}</span></div><div className="mt-3 flex justify-between"><span><T text="Доставка" /></span><span className="text-ink-2">Уточнит оператор</span></div><div className="mt-4 flex justify-between font-bold"><span>Итого за товары</span><span>{money(total)}</span></div></div>
         <div className="mt-4 hidden desktop:block">{submitButton}</div><p className="mt-2 hidden text-center text-meta text-ink-2 desktop:block">Оператор подтвердит наличие и доставку с {settings?.operatorHours}</p>
       </aside>
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white p-4 pb-[env(safe-area-inset-bottom)] shadow-card desktop:hidden"><div className="mb-2 flex justify-between text-body"><span>{count} {itemWord(count)}</span><span>{money(total)}</span></div>{submitButton}</div>

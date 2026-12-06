@@ -1,4 +1,6 @@
-﻿"use client";
+"use client";
+import { T } from "@/components/ui/T";
+
 
 // Клиентский компонент: галерея листается касанием, а кнопка корзины меняется без перезагрузки.
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -12,6 +14,8 @@ import { PriceRequest } from "@/components/forms/PriceRequest";
 import { messengerPhone, messengerPhoneLabel } from "@/components/forms/RequestParts";
 import type { Product } from "@/domain/catalog";
 import { availabilityNote, compatibilityNote } from "@/lib/product-notes";
+import { usePrice } from "@/components/layout/LocaleProvider";
+import { useLocale } from "@/components/ui/LocaleLink";
 
 /** Всё, что карточка знает о детали сверх витрины: характеристики, применимость, возврат. */
 export type CardFacts = {
@@ -24,10 +28,6 @@ export type CardFacts = {
 
 const noPhoto = "/images/no-photo.png";
 
-function priceText(product: Product) {
-  return product.priceMode === "fixed" && product.priceMdl ? `${product.priceMdl.toLocaleString("ru-RU")} руб.` : "Цена по запросу";
-}
-
 /** «Снято с: Mercedes-Benz E-класс W212 2013 2.2 CDI» — машина целиком, с мотором. */
 function donorLine(product: Product) {
   const car = product.donorCar;
@@ -36,6 +36,9 @@ function donorLine(product: Product) {
 }
 
 export function ProductDetails({ product, car, facts }: { product: Product; car?: { label: string; year: string; donorIds: string[] } | null; facts?: CardFacts }) {
+  const price = usePrice();
+  const lang = useLocale();
+  product = { ...product, name: lang === "ro" ? product.nameRo || product.name : product.name };
   const realImages = product.images?.length ? product.images : product.image.url && product.image.url !== noPhoto ? [product.image] : [];
   const [activeImage, setActiveImage] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -50,14 +53,15 @@ export function ProductDetails({ product, car, facts }: { product: Product; car?
   }
 
   const buyBox = <div className="grid min-w-0 gap-2 rounded-ui bg-white p-4 shadow-card" data-buy-box>
-    <p className={`text-price font-bold ${isFixedPrice ? "text-accent" : "text-ink"}`}>{priceText(product)}</p>
-    {product.condition ? <p className="text-body text-ink" data-condition><b>{product.condition}</b>{facts?.conditionNote ? ` · ${facts.conditionNote}` : ""}</p> : facts?.conditionNote ? <p className="text-body text-ink" data-condition>{facts.conditionNote}</p> : null}
+    <p className={`text-price font-bold ${isFixedPrice ? "text-accent" : "text-ink"}`}>{price(isFixedPrice ? product.priceMdl : null)}</p>
+    {lang === "ro" && <p className="text-meta text-ink-2">Suma exactă o confirmă operatorul</p>}
+    {product.condition ? <p className="text-body text-ink" data-condition><b><T text={product.condition} /></b>{facts?.conditionNote ? ` · ${facts.conditionNote}` : ""}</p> : facts?.conditionNote ? <p className="text-body text-ink" data-condition>{facts.conditionNote}</p> : null}
     {typeof product.stock === "number" && <p className={`text-body ${product.stock > 0 ? "text-success" : "text-ink-2"}`}>{product.stock > 0 ? (isFixedPrice ? `${product.stock} шт. на складе` : availabilityNote(product)) : "Нет в наличии"}</p>}
     <CartControl className="w-full" product={product} showCartLink />
     {facts ? <p className={`text-meta ${facts.returnLine.restricted ? "font-bold text-ink" : "text-ink-2"}`} data-return-line>
-      {facts.returnLine.text} <Link className="text-accent underline hover:text-accent-hover" href="/returns">Условия</Link>
+      {facts.returnLine.text} <Link className="text-accent underline hover:text-accent-hover" href="/returns"><T text="Условия" /></Link>
     </p> : null}
-    <p className="text-meta text-ink-2">Стоимость и срок доставки уточнит оператор.</p>
+    <p className="text-meta text-ink-2"><T text="Стоимость и срок доставки уточнит оператор." /></p>
   </div>;
 
   return (
@@ -118,12 +122,12 @@ export function ProductDetails({ product, car, facts }: { product: Product; car?
 
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:col-start-2 xl:row-start-3">
         <section>
-          <h2 className="rounded-ui bg-surface-2 px-4 py-3 text-block font-bold">Характеристики</h2>
+          <h2 className="rounded-ui bg-surface-2 px-4 py-3 text-block font-bold"><T text="Характеристики" /></h2>
           <dl className="px-4 text-body [&>div]:grid [&>div]:grid-cols-2 [&>div]:gap-4 [&>div]:border-b [&>div]:border-line [&>div]:py-3 [&_dt]:text-ink-2 [&_dd]:min-w-0 [&_dd]:break-words" data-specs>
             <div><dt>Артикул</dt><dd>{product.sku}</dd></div>
-            {product.oem && <div><dt>Номер OEM</dt><dd>{product.oem}</dd></div>}
+            {product.oem && <div><dt><T text="Номер OEM" /></dt><dd>{product.oem}</dd></div>}
             {product.brand && <div><dt>Бренд детали</dt><dd>{product.brand}</dd></div>}
-            {product.condition && <div><dt>Состояние</dt><dd>{product.condition}</dd></div>}
+            {product.condition && <div><dt><T text="Состояние" /></dt><dd>{product.condition}</dd></div>}
             {facts?.specs.map((row) => <div data-spec={row.key} key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
             {product.crossNumbers?.length ? <div data-cross><dt>Кросс-номера</dt><dd>{product.crossNumbers.map((item) => `${item.number}${item.source ? ` (${item.source})` : ""}`).join(", ")}</dd></div> : null}
             {origin && <div data-origin><dt>Снято с</dt><dd>{product.donorId ? <Link className="inline-flex min-h-11 items-center font-bold text-accent underline hover:text-accent-hover" href={`/donors/${product.donorId}`}>{origin}</Link> : origin}</dd></div>}
@@ -131,7 +135,7 @@ export function ProductDetails({ product, car, facts }: { product: Product; car?
         </section>
 
         <section data-fitment>
-          <h2 className="rounded-ui bg-surface-2 px-4 py-3 text-block font-bold">Применимость</h2>
+          <h2 className="rounded-ui bg-surface-2 px-4 py-3 text-block font-bold"><T text="Применимость" /></h2>
           <div className="grid gap-2 px-4 pt-3 text-body">
             {origin ? <p className="text-ink-2">Деталь снята с машины <b className="text-ink">{origin}</b>. Это её происхождение, а не обещание, что она подойдёт на другие кузова.</p> : null}
             {facts?.fitments.length ? <ul className="grid gap-1">{facts.fitments.map((item) => <li key={item.id}>
@@ -149,7 +153,7 @@ export function ProductDetails({ product, car, facts }: { product: Product; car?
       {/* Телефон: цена и кнопка всегда под рукой, даже если пролистали к характеристикам. */}
       <div className="fixed inset-x-0 bottom-tabbar z-30 border-t border-line bg-white px-4 py-2 desktop:hidden" data-sticky-buy>
         <div className="flex min-w-0 items-center gap-3">
-          <p className="min-w-0 shrink-0 text-lead font-bold text-ink">{priceText(product)}</p>
+          <p className="min-w-0 shrink-0 text-lead font-bold text-ink">{price(isFixedPrice ? product.priceMdl : null)}</p>
           <div className="min-w-0 flex-1"><CartControl className="w-full" product={product} /></div>
         </div>
       </div>

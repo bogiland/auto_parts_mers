@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 
 // Клиентский компонент: форма пересчитывает «Показать N» на лету, пока человек ставит галочки.
 import Link from "@/components/ui/LocaleLink";
@@ -94,7 +95,7 @@ export function CatalogFilterForm({ action, attrFacets = [], baseParams, brands,
         <input aria-label="Цена до" className={field} defaultValue={filters.priceTo} inputMode="numeric" min={0} name="price_to" placeholder="До" type="number" />
       </div>
     </fieldset>
-    {brands.length ? <fieldset className="grid min-w-0 gap-2"><legend className="text-body font-bold text-ink">Производитель</legend>
+    {brands.length ? <fieldset className="grid min-w-0 gap-2"><legend className="text-body font-bold text-ink"><T text="Производитель" /></legend>
       {brands.map((brand) => <label className="flex min-w-0 cursor-pointer items-start gap-2 text-body text-ink" key={brand.name}>
         <input className="mt-1 shrink-0" defaultChecked={filters.brands.includes(brand.name)} name="brand" type="checkbox" value={brand.name} />
         <span className="min-w-0 flex-1 break-words">{brand.name}</span>
@@ -109,7 +110,7 @@ export function CatalogFilterForm({ action, attrFacets = [], baseParams, brands,
       </label>)}
     </fieldset>)}
     <fieldset className="grid min-w-0 gap-2"><legend className="text-body font-bold text-ink">Наличие</legend>
-      <label className="flex items-center gap-2 text-body text-ink"><input defaultChecked={filters.availability === "in_stock"} name="availability" type="checkbox" value="in_stock" />В наличии</label>
+      <label className="flex items-center gap-2 text-body text-ink"><input defaultChecked={filters.availability === "in_stock"} name="availability" type="checkbox" value="in_stock" /><T text="В наличии" /></label>
     </fieldset>
     <button aria-live="polite" className="h-btn w-full rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:opacity-60" disabled={counting} type="submit">
       {count > 0 ? `Показать ${count}` : "Ничего не найдено, показать"}
@@ -119,7 +120,7 @@ export function CatalogFilterForm({ action, attrFacets = [], baseParams, brands,
 
 export function CatalogFilterSidebar({ categories, ...props }: FilterFormProps & { categories: Category[] }) {
   return <aside className="hidden min-w-0 rounded-ui bg-white p-4 lg:block">
-    <h2 className="text-lead font-bold text-ink">Фильтры</h2>
+    <h2 className="text-lead font-bold text-ink"><T text="Фильтры" /></h2>
     <nav aria-label="Категории" className="mt-4 grid min-w-0 gap-2 border-b border-line pb-4">
       {categories.map((category) => <Link className="flex min-w-0 justify-between gap-2 text-body text-ink-2 hover:text-accent" href={`/catalog/legkovye/${category.slug}`} key={category.id}><span className="min-w-0 break-words">{category.name}</span><span className="shrink-0 text-meta">{category.productCount}</span></Link>)}
     </nav>

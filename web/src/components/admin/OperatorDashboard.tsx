@@ -1,4 +1,5 @@
 import Link from "@/components/ui/LocaleLink";
+import { MarketplaceReminders } from "./MarketplaceReminders";
 import { one } from "@/lib/db";
 import { shiftQueue } from "@/lib/crm";
 import { partFilterCounts } from "@/lib/parts-db";
@@ -27,5 +28,5 @@ export async function OperatorDashboard({ staffId }: { staffId: number }) {
     { key: "no_price", value: parts.no_price, title: "Детали без цены", href: "/admin/inventory?filter=no_price" },
     { key: "to_fill", value: parts.to_fill, title: "Дозаполнить: нет OEM или характеристик", href: "/admin/inventory?filter=to_fill" },
   ];
-  return <div className="admin-grid" data-operator-dashboard>{cards.map((card) => <Link className={`admin-card admin-signal ${card.value ? "is-hot" : ""}`} data-signal={card.key} href={card.href} key={card.key}><strong>{card.value}</strong><span>{card.title}</span></Link>)}</div>;
+  return <><MarketplaceReminders /><div className="admin-grid" data-operator-dashboard>{cards.map((card) => <Link className={`admin-card admin-signal ${card.value ? "is-hot" : ""}`} data-signal={card.key} href={card.href} key={card.key}><strong>{card.value}</strong><span>{card.title}</span></Link>)}</div></>;
 }

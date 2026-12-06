@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 // Вход и регистрация покупателя. Поля проверяются в браузере до отправки, а ошибку сервера
 // показываем под тем же полем, которого она касается, — человеку не нужно гадать, что исправить.
 
@@ -157,7 +158,7 @@ export function CustomerRegisterForm() {
     <h1 className="text-section font-bold text-ink">Регистрация</h1>
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div>
-        <label className={label} htmlFor="reg-name">Имя</label>
+        <label className={label} htmlFor="reg-name"><T text="Имя" /></label>
         <input autoComplete="given-name" className={`mt-1 ${field} ${border(errors.name)}`} id="reg-name" name="name" />
         <FieldError error={errors.name} />
       </div>
@@ -172,7 +173,7 @@ export function CustomerRegisterForm() {
         <FieldError error={errors.email} />
       </div>
       <div>
-        <span className={label}>Телефон</span>
+        <span className={label}><T text="Телефон" /></span>
         <div className="mt-1"><PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={Boolean(errors.phone)} /></div>
         <FieldError error={errors.phone} />
       </div>
@@ -194,6 +195,6 @@ export function CustomerRegisterForm() {
     </div>
     {errors.form && <p className="text-body text-accent" role="alert">{errors.form}</p>}
     <button className={button} disabled={busy || !ready} type="submit">{busy ? "Создаём кабинет…" : "Зарегистрироваться"}</button>
-    <p className="text-body text-ink-2">Уже есть кабинет? <Link className="font-bold text-accent hover:underline" href={`/login?next=${encodeURIComponent(next)}`}>Войти</Link></p>
+    <p className="text-body text-ink-2">Уже есть кабинет? <Link className="font-bold text-accent hover:underline" href={`/login?next=${encodeURIComponent(next)}`}><T text="Войти" /></Link></p>
   </form>;
 }

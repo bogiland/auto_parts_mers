@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 
 // Клиентский компонент: заявка отправляется без перезагрузки страницы.
 import { useState, type FormEvent } from "react";
@@ -52,9 +53,9 @@ export function EmptyCatalogRequest({ query = "", car = "" }: { query?: string; 
       <p className="mt-2 text-body text-ink-2">Не всё, что снято с машин, успели завести на сайт. Оставьте номер, и оператор проверит склад и перезвонит.</p>
     </div>
     {sent ? <SentNotice afterHours={sent.afterHours} /> : <form className="grid min-w-0 gap-3 md:grid-cols-2" noValidate onFocusCapture={() => setAsked(true)} onSubmit={submit}>
-      <label className="grid min-w-0 gap-1 text-body text-ink">Что ищете<input className={field} data-error="Напишите, какая деталь нужна." defaultValue={query} maxLength={200} name="part" placeholder="Название или номер детали" required /></label>
+      <label className="grid min-w-0 gap-1 text-body text-ink"><T text="Что ищете" /><input className={field} data-error="Напишите, какая деталь нужна." defaultValue={query} maxLength={200} name="part" placeholder="Название или номер детали" required /></label>
       <label className="grid min-w-0 gap-1 text-body text-ink">Машина<input className={field} defaultValue={car} maxLength={200} name="vehicle" placeholder="Марка, модель, год" /></label>
-      <label className="grid min-w-0 gap-1 text-body text-ink">Телефон<PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={showPhoneError} /></label>
+      <label className="grid min-w-0 gap-1 text-body text-ink"><T text="Телефон" /><PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={showPhoneError} /></label>
       <div className="flex min-w-0 items-end"><button className="h-control w-full rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:opacity-50" disabled={sending} type="submit">{sending ? "Отправляем…" : "Проверить склад"}</button></div>
       {human.widget ? <div className="md:col-span-2">{human.widget}</div> : null}
       <div className="md:col-span-2"><FormError message={error} /></div>

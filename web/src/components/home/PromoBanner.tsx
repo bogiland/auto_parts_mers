@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { T } from "@/components/ui/T";
 import Link from "@/components/ui/LocaleLink";
 
 export interface PromoBannerImages {
@@ -30,9 +31,9 @@ export function PromoBanner({ alt, href, images, priority = false, title, subtit
         <Image alt={alt} className="object-cover" fill priority={priority} sizes="(min-width: 1200px) 66vw, 100vw" src={images.desktop} />
       </picture>
       <div className="relative flex h-full max-w-lg flex-col justify-center gap-2 p-4 md:gap-3 md:p-6 xl:p-10">
-        <h2 className="text-section font-bold text-ink">{title}</h2>
-        {subtitle ? <p className="hidden text-body text-ink-2 md:block">{subtitle}</p> : null}
-        <Link className="inline-flex h-11 w-fit items-center rounded-ui bg-accent px-6 text-btn font-bold text-white hover:bg-accent-hover" href={href}>{ctaLabel}</Link>
+        <h2 className="text-section font-bold text-ink"><T text={title} /></h2>
+        {subtitle ? <p className="hidden text-body text-ink-2 md:block"><T text={subtitle} /></p> : null}
+        <Link className="inline-flex h-11 w-fit items-center rounded-ui bg-accent px-6 text-btn font-bold text-white hover:bg-accent-hover" href={href}><T text={ctaLabel} /></Link>
       </div>
     </div>
   );

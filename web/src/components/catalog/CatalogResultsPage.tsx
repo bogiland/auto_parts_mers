@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import { Fragment } from "react";
 import { headers } from "next/headers";
 import Link from "@/components/ui/LocaleLink";
@@ -132,7 +133,7 @@ export async function CatalogResultsPage({ categoryName, categorySlug, homepage,
   return <main className="container-site section-stack">
     <RememberCar car={car ? { slug: car.slug, label: car.label } : null} explicit={explicit} />
     <section className="min-w-0">
-      <p className="text-meta text-ink-2"><Link className="hover:text-accent" href="/">Главная</Link> / {isSearch ? "Поиск" : "Каталог"}{categoryName ? ` / ${categoryName}` : ""}</p>
+      <p className="text-meta text-ink-2"><Link className="hover:text-accent" href="/"><T text="Главная" /></Link> / {isSearch ? "Поиск" : "Каталог"}{categoryName ? ` / ${categoryName}` : ""}</p>
       <h1 className="mt-2 break-words text-block font-bold text-ink">{title}</h1>
       {intro && <p className="mt-2 text-body text-ink-2">{intro}</p>}
       {car ? <div className="mt-2"><CarPlaque car={{ slug: car.slug, label: car.label, year: car.year }} resetHref={resetCar} /></div> : null}

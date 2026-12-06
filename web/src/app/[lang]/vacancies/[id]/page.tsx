@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import Link from '@/components/ui/LocaleLink';
 import Image from 'next/image';
 import {notFound} from 'next/navigation';
@@ -32,7 +33,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
   ...(job.schedule?{workHours:job.schedule}:{})};
  return <><SiteHeader hours={home.hours} phone={home.phone}/><main className="container-site py-8">
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd).replace(/</g,'\\u003c')}}/>
-  <p className="text-meta text-ink-2"><Link href="/">Главная</Link> / <Link href="/vacancies">Вакансии</Link> / {job.title}</p>
+  <p className="text-meta text-ink-2"><Link href="/"><T text="Главная" /></Link> / <Link href="/vacancies"><T text="Вакансии" /></Link> / {job.title}</p>
   <h1 className="text-section font-bold mt-4">{job.title}</h1>
   <p className="text-body mt-4">{[job.schedule,job.location,salary].filter(Boolean).join(' · ')}</p>
   <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 mt-6"><div className="min-w-0">

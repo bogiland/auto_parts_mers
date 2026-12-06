@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -21,10 +22,10 @@ export async function AggregateLanding({ kind, code, page = 1 }: { kind?: Aggreg
   const products = await toStoreProducts(inventory.parts);
   const bodies = inventory.bodies;
   return <><SiteHeader hours={home.hours} phone={home.phone} /><main className="container-site section-stack"><section className="rounded-ui bg-white p-4 xl:p-8"><h1 className="text-section font-bold">{title}</h1>
-    <p className="mt-4 text-body text-ink-2">В наличии {inventory.total} позиций. Совместимость и комплектность уточнит оператор перед подтверждением заказа. Двигатели и коробки передач возврату не подлежат.</p>
+    <p className="mt-4 text-body text-ink-2"><T text="В наличии" />{inventory.total} позиций. Совместимость и комплектность уточнит оператор перед подтверждением заказа. Двигатели и коробки передач возврату не подлежат.</p>
     {bodies.length > 0 && <section className="mt-8"><h2 className="text-block font-bold">Кузова доноров</h2><div className="mt-4 flex flex-wrap gap-4">{bodies.map((donor) => <Link className="text-body text-accent" href={`/catalog/legkovye/${vehicleSlug(donor.make)}/${vehicleSlug(donor.generation)}`} key={`${donor.make}-${donor.generation}`}>{donor.make} {donor.generation}</Link>)}</div><p className="mt-2 text-meta text-ink-2">Это кузова наших доноров; применяемость к вашему автомобилю нужно подтвердить.</p></section>}
     {products.length ? <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">{products.map((product) => <ProductCard key={product.id} product={product} />)}</div> : <p className="mt-8 text-body">Позиций с этим кодом пока нет. Уточните наличие у оператора.</p>}
-    {inventory.total > 24 && <nav className="mt-4 flex gap-4">{current > 1 && <Link href={`?page=${current-1}`}>Назад</Link>}{current * 24 < inventory.total && <Link href={`?page=${current+1}`}>Далее</Link>}</nav>}
+    {inventory.total > 24 && <nav className="mt-4 flex gap-4">{current > 1 && <Link href={`?page=${current-1}`}><T text="Назад" /></Link>}{current * 24 < inventory.total && <Link href={`?page=${current+1}`}><T text="Далее" /></Link>}</nav>}
     {codes.length > 0 && <nav className="mt-8 flex flex-wrap gap-4" aria-label="Коды агрегатов">{codes.map((href) => <Link className="text-body text-accent" href={href} key={href}>{href.split("/").pop()?.toUpperCase()}</Link>)}</nav>}
     <Link className="mt-8 inline-flex text-body text-accent" href="/contacts">Уточнить наличие и совместимость</Link>
   </section></main><SiteFooter /></>;

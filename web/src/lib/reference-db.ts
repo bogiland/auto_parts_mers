@@ -1,4 +1,5 @@
 import "server-only";
+import { requestLocale } from "./request-locale";
 import { notDemo } from "@/lib/demo";
 
 import { randomBytes } from "node:crypto";
@@ -443,11 +444,12 @@ export async function savePrivateImage(value: string, maxBytes = 900_000): Promi
 export type PublicCategory = { seoText?: string; id: string; slug: string; name: string; intro: string; image: string; parts: number; seoTitle: string; seoDescription: string; children: { id: string; slug: string; name: string; image: string }[] };
 
 export async function publicCategories(): Promise<PublicCategory[]> {
+  const lang = await requestLocale();
   const tree = await categoryTree();
   return tree.filter((node) => node.visible).map((node) => ({
-    id: node.id, slug: node.slug, name: node.nameRu, seoText: node.seoText, intro: node.intro, image: node.image, parts: node.parts,
+      id: node.id, slug: node.slug, name: lang === "ro" ? node.nameRo || node.nameRu : node.nameRu, seoText: node.seoText, intro: node.intro, image: node.image, parts: node.parts,
     seoTitle: node.seoTitle, seoDescription: node.seoDescription,
-    children: node.children.filter((child) => child.visible).map((child) => ({ id: child.id, slug: child.slug, name: child.nameRu, image: child.image })),
+      children: node.children.filter((child) => child.visible).map((child) => ({ id: child.id, slug: child.slug, name: lang === "ro" ? child.nameRo || child.nameRu : child.nameRu, image: child.image })),
   }));
 }
 

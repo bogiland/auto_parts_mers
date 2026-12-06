@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 import { useState, type FormEvent } from "react";
 import { PhoneField } from "@/components/forms/PhoneField";
 import { ContactLine, FormError, SentNotice, firstMissing } from "@/components/forms/RequestParts";
@@ -49,13 +50,13 @@ export function BuyoutForm() {
   }
   if (sent) return <div className="grid gap-4"><SentNotice afterHours={sent.afterHours} /><ContactLine /></div>;
   return <form className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2" onSubmit={submit}>
-    <label className="grid min-w-0 gap-1 text-body">Марка<input className={inputClass} maxLength={80} name="make" required /></label>
-    <label className="grid min-w-0 gap-1 text-body">Модель<input className={inputClass} maxLength={100} name="model" required /></label>
+    <label className="grid min-w-0 gap-1 text-body"><T text="Марка" /><input className={inputClass} maxLength={80} name="make" required /></label>
+    <label className="grid min-w-0 gap-1 text-body"><T text="Модель" /><input className={inputClass} maxLength={100} name="model" required /></label>
     <label className="grid min-w-0 gap-1 text-body">Год выпуска<input className={inputClass} max={new Date().getFullYear()+1} min={1900} name="year" required type="number" /></label>
     <label className="grid min-w-0 gap-1 text-body">На ходу<select className={inputClass} defaultValue="" name="running" required><option disabled value="">Выберите</option><option value="yes">Да</option><option value="no">Нет</option><option value="unknown">Не знаю</option></select></label>
     <label className="grid min-w-0 gap-1 text-body md:col-span-2">Что повреждено<textarea className="min-w-0 rounded-ui border border-line p-3 text-body" maxLength={1000} name="damage" placeholder="Опишите повреждения или напишите, что их нет" required rows={3} /></label>
     <label className="grid min-w-0 gap-1 text-body md:col-span-2">Где стоит автомобиль<input className={inputClass} maxLength={300} name="location" required /></label>
-    <label className="grid min-w-0 gap-1 text-body">Телефон<PhoneField /></label>
+    <label className="grid min-w-0 gap-1 text-body"><T text="Телефон" /><PhoneField /></label>
     <label className="grid min-w-0 gap-1 text-body">До пяти фото<input accept="image/jpeg,image/png,image/webp" className="min-w-0 text-meta" multiple name="photos" type="file" /><span className="text-meta text-ink-2">JPG, PNG или WebP, до 10 МБ на исходный снимок.</span></label>
     <div className="md:col-span-2">{human.widget}<FormError message={error} /></div>
     <button className="h-control rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:opacity-50 md:col-span-2" disabled={busy} type="submit">{busy ? "Отправляем…" : "Отправить на оценку"}</button>

@@ -8,6 +8,7 @@ import { publicCategories } from "@/lib/reference-db";
 import { conditionLabel, type PartRow } from "@/lib/parts-db";
 import type { Category, Product } from "@/domain/catalog";
 import { rating,ratings } from "@/lib/reviews";
+import { requestLocale } from "./request-locale";
 
 // Категории из справочника владельца вытесняют демонстрационные, как только в справочнике появилась первая запись.
 export async function liveCategories(fallback: Category[]): Promise<Category[]> {
@@ -39,7 +40,9 @@ const placeholder = "/images/no-photo.png";
 
 /** Деталь из склада в том виде, в котором её показывает витрина. */
 export async function toStoreProduct(part: PartRow): Promise<Product> {
-  return mapStoreProduct(part, null, await rating(part.id));
+  const product = mapStoreProduct(part, null, await rating(part.id));
+  if (await requestLocale() === "ro" && part.nameRo) product.name = part.nameRo;
+  return product;
 }
 
 /** Много деталей сразу: рейтинги читаются один раз, а не на каждую карточку (страница донора, статья). */
@@ -57,6 +60,7 @@ export function mapStoreProduct(part: PartRow, rate: number | null, summary?: { 
     sku: part.sku || part.id,
     oem: part.oem || undefined,
     name: part.nameRu,
+    nameRo: part.nameRo || undefined,
     // Бренд — производитель детали. Донор уезжает в своё поле ниже: раньше он стоял
     // здесь, и фильтр «Производитель» показывал «Mercedes-Benz E-класс W212 2013»
     // и «NAA.md» вместо Bosch и Zimmermann.

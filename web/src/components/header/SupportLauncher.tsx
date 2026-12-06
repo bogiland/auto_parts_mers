@@ -2,8 +2,10 @@
 
 import { Headset, MessageCircle, Send, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { useLocale } from "@/components/ui/LocaleLink";
 
 export function SupportLauncher({ telegram, whatsapp }: { telegram: string; whatsapp: string }) {
+  const ro = useLocale() === "ro";
   const [open, setOpen] = useState(false);
   const linksId = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -23,7 +25,7 @@ export function SupportLauncher({ telegram, whatsapp }: { telegram: string; what
           button.current?.focus();
         }
       }}>
-      <button aria-controls={linksId} aria-expanded={open} aria-label={open ? "Закрыть поддержку" : "Связаться с поддержкой"}
+      <button aria-controls={linksId} aria-expanded={open} aria-label={ro ? (open ? "Închide" : "Scrieți-ne în română") : open ? "Закрыть поддержку" : "Связаться с поддержкой"}
         className="order-last grid h-12 w-12 place-items-center rounded-full bg-accent text-white shadow-card" onClick={() => setOpen(!open)} ref={button} type="button">
         {open ? <X aria-hidden="true" size={24} /> : <Headset aria-hidden="true" size={24} />}
       </button>

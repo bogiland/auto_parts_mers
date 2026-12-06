@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 
 // Клиентский компонент: окно заявки открывается поверх страницы, без перехода на главную.
 import { X } from "lucide-react";
@@ -74,7 +75,7 @@ export function PriceRequest({ product, className = "", label = "Узнать ц
         </div>
         {facts.length ? <ul className="grid gap-1 rounded-ui bg-surface-2 p-3 text-meta text-ink-2">{facts.map((fact) => <li className="break-words" key={fact}>{fact}</li>)}</ul> : null}
         {sent ? <SentNotice afterHours={sent.afterHours}><p className="mt-1 text-meta text-ink-2">Деталь и номер уже у оператора, пересказывать не придётся.</p></SentNotice> : <form className="grid gap-3" noValidate onSubmit={submit}>
-          <label className="grid gap-1 text-body text-ink">Телефон<PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={showPhoneError} /></label>
+          <label className="grid gap-1 text-body text-ink"><T text="Телефон" /><PhoneInput onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={showPhoneError} /></label>
           <label className="grid gap-1 text-body text-ink">Ваша машина<input className="h-control min-w-0 rounded-ui border border-line bg-white px-3 text-body text-ink outline-none focus:border-accent" maxLength={200} onChange={(event) => setCar(event.target.value)} placeholder="Марка, модель, год, если знаете" value={car} /></label>
           {human.widget}
           <FormError message={error} />

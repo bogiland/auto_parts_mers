@@ -1,4 +1,5 @@
 import Link from "@/components/ui/LocaleLink";
+import { MarketplaceReminders } from "./MarketplaceReminders";
 import { ownerDashboard } from "@/lib/dashboard-db";
 import { categoryLabel } from "@/lib/money-db";
 import { sourceLabel } from "@/lib/crm-shared";
@@ -70,6 +71,7 @@ export async function OwnerDashboard({ period }: { period?: string }) {
   const sales = data.split.sources.reduce((sum, row) => sum + row.revenue, 0);
 
   return <div className="admin-list" data-dashboard>
+    <MarketplaceReminders />
     <nav aria-label="Период" className="admin-tabs">{[["7", "7 дней"], ["30", "30 дней"], ["90", "Квартал"], ["365", "Год"]].map(([id, label]) => <Link className={id === data.period.id ? "is-active" : ""} href={`/admin/dashboard?period=${id}`} key={id}>{label}</Link>)}</nav>
     <p className="admin-muted">Показатели {source}. Реальные деньги — журнал денег; стоимость склада — оценка того, что лежит на полках.</p>
     <div className="admin-grid">{cards.map((card) => <div className="admin-card admin-stat" data-kpi={card.key} key={card.key}>

@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 
 import { Grid2X2, List, SlidersHorizontal } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -25,8 +26,8 @@ export function CatalogToolbar({ activeFilterCount, sort, view }: CatalogToolbar
 
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-      <button className="lg:hidden inline-flex h-btn items-center gap-2 rounded-ui border border-line bg-white px-3 text-btn font-bold text-ink" onClick={() => document.getElementById("catalog-filter-sheet")?.setAttribute("open", "")} type="button"><SlidersHorizontal aria-hidden="true" size={18} />Фильтры{activeFilterCount ? ` (${activeFilterCount})` : ""}</button>
-      <p className="text-body text-ink-2">Сортировка</p>
+      <button className="lg:hidden inline-flex h-btn items-center gap-2 rounded-ui border border-line bg-white px-3 text-btn font-bold text-ink" onClick={() => document.getElementById("catalog-filter-sheet")?.setAttribute("open", "")} type="button"><SlidersHorizontal aria-hidden="true" size={18} /><T text="Фильтры" />{activeFilterCount ? ` (${activeFilterCount})` : ""}</button>
+      <p className="text-body text-ink-2"><T text="Сортировка" /></p>
       <select aria-label="Сортировка товаров" className="h-11 min-w-0 rounded-ui border border-line bg-white px-3 text-body text-ink outline-none focus:border-accent" onChange={(event) => setParam("sort", event.target.value === "relevance" ? undefined : event.target.value)} value={sort}>
         <option value="relevance">По релевантности</option>
         <option value="price_asc">Сначала дешевле</option>

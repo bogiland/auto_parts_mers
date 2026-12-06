@@ -1,11 +1,11 @@
 /**
  * П19. Язык в адресе: /ru/… сейчас, /ro/… — когда будет перевод (задача 20).
- * Пока румынского текста нет, /ro/ не открывается: выдавать русскую страницу под румынским
- * адресом — значит завести в индексе дубли. Включается добавлением "ro" в `activeLocales`.
+ * RO открывается с запасным RU-названием. Индексация разрешена только там,
+ * где translatedPath подтверждает наличие перевода.
  */
 export const allLocales = ["ru", "ro"] as const;
 export type Locale = (typeof allLocales)[number];
-export const activeLocales: readonly Locale[] = ["ru"];
+export const activeLocales: readonly Locale[] = ["ru", "ro"];
 export const defaultLocale: Locale = "ru";
 
 export function isActiveLocale(value: string): value is Locale {

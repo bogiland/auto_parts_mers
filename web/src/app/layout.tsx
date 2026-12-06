@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { requestLocale } from "@/lib/request-locale";
+import { getSettings } from "@/lib/checkout-db";
+import { LocaleProvider } from "@/components/layout/LocaleProvider";
 import { roboto } from "./fonts";
 import "./globals.css";
 import { Suspense } from "react";
@@ -18,5 +21,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const jar = await cookies();
   const cart = parseCart(jar.get(cartCookie)?.value);
   const favorites = parseFavorites(jar.get(favoritesCookie)?.value);
-  return <html lang="ru" className={roboto.variable}><body className="min-h-full pb-tabbar desktop:pb-0"><StoreSeed cart={cart} favorites={favorites}><Suspense fallback={null}><NavigationProgress /></Suspense>{children}</StoreSeed></body></html>;
+  const lang = await requestLocale();
+  const settings = await getSettings();
+  return <html lang={lang} className={roboto.variable}><body className="min-h-full pb-tabbar desktop:pb-0"><LocaleProvider lang={lang} rate={Number(settings.rates.mdl) || null}><StoreSeed cart={cart} favorites={favorites}><Suspense fallback={null}><NavigationProgress /></Suspense>{children}</StoreSeed></LocaleProvider></body></html>;
 }

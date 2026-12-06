@@ -28,13 +28,15 @@ function typeName(part: PartRow): string {
   return title && name.endsWith(title) ? name.slice(0, -title.length).trim() || name : name;
 }
 
-export function productTitle(part: PartRow, site: string, identity = part.sku): string {
+export function productTitle(part: PartRow, site: string, identity = part.sku, lang: "ru" | "ro" = "ru"): string {
+  if (lang === "ro") return stockTitle([part.nameRo || part.nameRu, compactOem(part.oem), isNew(part) ? "nouă" : "SH"], identity, site);
   const oem = compactOem(part.oem);
   if (isNew(part) || !part.donor) return stockTitle([part.nameRu, part.brandName, oem, isNew(part) ? "новый" : "б/у"], identity, site);
   return stockTitle([typeName(part), part.donor.make, part.donor.generation || part.donor.model, oem, "б/у"], identity, site);
 }
 
-export function productDescription(part: PartRow, sale: SaleState, identity = part.sku): string {
+export function productDescription(part: PartRow, sale: SaleState, identity = part.sku, lang: "ru" | "ro" = "ru"): string {
+  if (lang === "ro") return fitDescription([part.nameRo || part.nameRu, part.oem ? `OEM ${spacedOem(part.oem)}` : "", sale === "available" ? "Piese second hand din dezmembrare în Slobozia" : "Vândut", "Livrare în Moldova și Transnistria. Vorbim română"]);
   const donor = part.donor;
   const car = donor ? [donor.make, donor.model, donor.generation !== donor.model ? donor.generation : "", donor.year ?? ""].filter(Boolean).join(" ") : "";
   const price = part.priceMode === "fixed" && part.priceMdl ? `Цена ${formatRub(part.priceMdl)} ПМР` : "Цена по запросу";
@@ -75,15 +77,19 @@ export async function productCrumbs(part: PartRow, product: Product): Promise<Cr
  * PRB нельзя выдавать за ISO-валюту. Наличие и состояние есть; реальная MDL-цена
  * может передаваться только вместе с видимой MDL-ценой на румынской странице.
  */
-export function productLd(part: PartRow, product: Product, sale: SaleState) {
-  const url = absolute(productPath(product));
+export async function productLd(part: PartRow, product: Product, sale: SaleState) {
+  const { requestLocale } = await import("./request-locale");
+  const { getSettings } = await import("./checkout-db");
+  const lang = await requestLocale();
+  const rate = lang === "ro" ? Number((await getSettings()).rates.mdl) : 0;
+  const url = absolute(productPath(product), lang);
   const images = (product.images ?? [product.image]).map((image) => image.url).filter((src) => src && !src.includes("no-photo")).map((src) => (src.startsWith("http") ? src : `${siteUrl()}${src}`));
   const condition = isNew(part) ? "https://schema.org/NewCondition" : "https://schema.org/UsedCondition";
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
-    description: productDescription(part,sale),
+    description: productDescription(part,sale,part.sku,lang),
     url,
     sku: part.sku || undefined,
     ...(part.oem ? { mpn: compactOem(part.oem) } : {}),
@@ -96,6 +102,7 @@ export function productLd(part: PartRow, product: Product, sale: SaleState) {
       url,
       itemCondition: condition,
       availability: sale === "available" ? "https://schema.org/InStock" : "https://schema.org/SoldOut",
+      ...(lang === "ro" && rate > 0 ? { price: Math.ceil(part.priceMdl / rate), priceCurrency: "MDL" } : {}),
     } } : {}),
   };
 }

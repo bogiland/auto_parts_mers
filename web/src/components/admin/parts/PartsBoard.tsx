@@ -2,6 +2,7 @@
 // Список деталей: быстрые действия прямо в строке и фильтры на то, что чаще всего забывают заполнить.
 
 import Image from "next/image";
+import { MarketplacePanel } from "./MarketplacePanel";
 import dynamic from "next/dynamic";
 import Link from "@/components/ui/LocaleLink";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -303,6 +304,7 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
   return <div className="admin-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section aria-label={part.nameRu} className="admin-detail" role="dialog">
       <header><h2>{part.nameRu}</h2><button aria-label="Закрыть" onClick={onClose} type="button"><X size={22} /></button></header>
+      <MarketplacePanel id={part.id} />
       <p className="admin-muted">Артикул {part.sku || "не выдан"} · адрес страницы не меняется после переименования{part.donorTitle ? ` · снято с ${part.donorTitle}` : ""}</p>
       {part.returnRestricted && <p className="admin-warning">Возврату не подлежит — это видно и в карточке заказа.</p>}
 

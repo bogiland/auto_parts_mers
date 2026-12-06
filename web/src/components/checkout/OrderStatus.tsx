@@ -1,11 +1,12 @@
+"use client";
 import Link from "@/components/ui/LocaleLink";
 import type { OrderResult } from "@/lib/checkout-db";
-import { formatRub } from "@/lib/money";
+import { usePrice } from "@/components/layout/LocaleProvider";
 import { OrderPickup } from "./OrderPickup";
 
-const money = formatRub;
 
 export function OrderStatus({ order }: { order: OrderResult }) {
+  const money = usePrice();
   const stages = ["received", "confirmed", "ready", "issued"];
   const current = Math.max(0, stages.indexOf(order.status));
   const pickup = order.pickup;

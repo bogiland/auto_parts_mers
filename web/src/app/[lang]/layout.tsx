@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 
 import { isActiveLocale } from "@/lib/locale";
 import { siteName, siteUrl } from "@/lib/seo";
+import { stripLocale } from "@/lib/locale";
+import { translatedPath } from "@/lib/translated-path";
 
 /**
  * Canonical по умолчанию — адрес страницы без параметров: ?sort, ?page, ?q, ?car и метки
@@ -13,7 +15,11 @@ export async function generateMetadata(): Promise<Metadata> {
   const path = (await headers()).get("x-naa-path") ?? "/ru";
   const url = `${siteUrl()}${path}`;
   const name = await siteName();
-  return { title: { template: `%s | ${name}`, default: name }, alternates: { canonical: url, languages: { ru: url } }, openGraph: { siteName: name, locale: "ru_RU", url } };
+  const ro = path.startsWith("/ro");
+  const bare = stripLocale(path);
+  const translated = await translatedPath(bare);
+  const ruUrl = `${siteUrl()}/ru${bare === "/" ? "" : bare}`;
+  return { title: { template: `%s | ${name}`, default: name }, robots: ro && !translated ? { index: false, follow: true } : undefined, alternates: { canonical: url, languages: { ru: ruUrl, ...(translated ? { ro: ruUrl.replace("/ru", "/ro") } : {}), "x-default": ruUrl } }, openGraph: { siteName: name, locale: ro ? "ro_MD" : "ru_RU", url } };
 }
 
 /**

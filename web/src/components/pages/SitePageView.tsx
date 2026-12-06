@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import Image from "next/image";
 import Link from "@/components/ui/LocaleLink";
 
@@ -12,7 +13,7 @@ export function SitePageView({ page, settings, donors }: { page: SitePage; setti
   const blocks = pageBlocks(page.bodyRu);
   return <main className="container-site section-stack">
     <section className="min-w-0">
-      <p className="text-meta text-ink-2"><Link className="hover:text-accent" href="/">Главная</Link> / {page.titleRu}</p>
+      <p className="text-meta text-ink-2"><Link className="hover:text-accent" href="/"><T text="Главная" /></Link> / {page.titleRu}</p>
       <h1 className="mt-2 text-section font-bold text-ink">{page.titleRu}</h1>
     </section>
 

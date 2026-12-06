@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import Image from "next/image";
 import Link from "@/components/ui/LocaleLink";
 import { ChevronDown, Clock3, MapPin } from "lucide-react";
@@ -19,7 +20,7 @@ const categoryLinks = [["Автозапчасти", "/catalog/legkovye"], ["Ав
 
 function FooterLinkList({ links }: { links: readonly { label: string; href: string }[] }) {
   if (!links.length) return null;
-  return <nav className="mt-3 flex flex-col gap-1">{links.map((link) => <Link className="flex min-h-11 items-center text-body text-white/60 hover:text-white" href={link.href} key={link.href}>{link.label}</Link>)}</nav>;
+  return <nav className="mt-3 flex flex-col gap-1">{links.map((link) => <Link className="flex min-h-11 items-center text-body text-white/60 hover:text-white" href={link.href} key={link.href}><T text={link.label} /></Link>)}</nav>;
 }
 
 function MobileFooterSection({ children, title }: { children: ReactNode; title: string }) {
@@ -32,7 +33,7 @@ async function Contacts() {
   return <div className="mt-3 grid gap-2 text-body text-white/70" data-footer-contacts>
     <p className="flex gap-2"><MapPin aria-hidden="true" className="shrink-0" size={18} />{settings.pickupAddress}</p>
     <p className="flex gap-2" data-footer-hours><Clock3 aria-hidden="true" className="shrink-0" size={18} />{storeHours.full}</p>
-    {phones.map(([label, phone]) => <a className="flex min-h-11 items-center hover:text-white" href={`tel:${phone.replace(/[^\d+]/g, "")}`} key={label}>{label}: {phone}</a>)}
+    {phones.map(([label, phone]) => <a className="flex min-h-11 items-center hover:text-white" href={`tel:${phone.replace(/[^\d+]/g, "")}`} key={label}><T text={label} />: {phone}</a>)}
     <div className="flex flex-wrap gap-2">
       <a className="inline-flex h-11 items-center rounded-ui bg-white/10 px-4 font-bold text-white hover:bg-white/20" data-footer-viber href={messenger.viber}>Viber</a>
       <a className="inline-flex h-11 items-center rounded-ui bg-white/10 px-4 font-bold text-white hover:bg-white/20" data-footer-telegram href={messenger.telegram} rel="noreferrer" target="_blank">Telegram</a>
@@ -62,9 +63,9 @@ export async function SiteFooter() {
         <p className="max-w-3xl text-body text-white/60">Разборка автомобилей в Слободзее: б/у детали с машин-доноров и новые расходники. Доставка по ПМР и Молдове.</p>
         <div className="mt-6 hidden grid-cols-4 gap-8 desktop:grid">
           <section><Link aria-label="NAA.md" className="inline-flex h-11 items-center" href="/">{logo}</Link><FooterLinkList links={company} /></section>
-          <section><h2 className="text-lead font-bold text-accent">Покупателям</h2><FooterLinkList links={buyerLinks} /></section>
-          <section><h2 className="text-lead font-bold text-accent">Категории</h2><FooterLinkList links={categories} /></section>
-          <section><h2 className="text-lead font-bold text-accent">Контакты</h2><Contacts /></section>
+          <section><h2 className="text-lead font-bold text-accent"><T text="Покупателям" /></h2><FooterLinkList links={buyerLinks} /></section>
+          <section><h2 className="text-lead font-bold text-accent"><T text="Категории" /></h2><FooterLinkList links={categories} /></section>
+          <section><h2 className="text-lead font-bold text-accent"><T text="Контакты" /></h2><Contacts /></section>
         </div>
         <div className="mt-6 desktop:hidden">
           <Link aria-label="NAA.md" className="mb-4 inline-flex h-11 items-center" href="/">{logo}</Link>
@@ -75,7 +76,7 @@ export async function SiteFooter() {
         </div>
         <div className="mb-4 mt-8 flex flex-col gap-2 border-t border-white/10 py-4 text-meta text-white/40 md:flex-row md:items-center md:justify-between desktop:mb-0">
           <span>© 2026 NAA.md</span>
-          <nav aria-label="Служебные ссылки" className="flex flex-wrap gap-4" data-footer-service>{service.map((link) => <Link className="flex min-h-11 items-center hover:text-white" href={link.href} key={link.href}>{link.label}</Link>)}</nav>
+          <nav aria-label="Служебные ссылки" className="flex flex-wrap gap-4" data-footer-service>{service.map((link) => <Link className="flex min-h-11 items-center hover:text-white" href={link.href} key={link.href}><T text={link.label} /></Link>)}</nav>
         </div>
       </div>
     </footer>

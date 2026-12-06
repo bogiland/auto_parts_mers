@@ -6,8 +6,8 @@ export function articleDescription(body: string) {
   const text = body.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/^[#>*-]+\s*/gm, "").replace(/[*_`]/g, "");
   return fitDescription([text]);
 }
-export function articleMetadata(article: Article, name: string) {
-  const metadata = pageMetadata({ path: `/news/${article.slug}`, title: fitTitle([article.title_ru], name), description: articleDescription(article.body_ru), image: article.image || undefined, type: "article" });
+export async function articleMetadata(article: Article, name: string) {
+  const metadata = await pageMetadata({ path: `/news/${article.slug}`, title: fitTitle([article.title_ru], name), description: articleDescription(article.body_ru), image: article.image || undefined, type: "article" });
   return { ...metadata, openGraph: { ...metadata.openGraph, type: "article" as const, publishedTime: new Date(article.published_at).toISOString(), ...(article.updated_at ? { modifiedTime: new Date(article.updated_at).toISOString() } : {}) } };
 }
 export function articleLd(article: Article, name: string) {

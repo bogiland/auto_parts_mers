@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 // Формы кабинета: личные данные, смена пароля и адреса. Все шлют запросы в /api/account.
 
 import { useRouter } from "next/navigation";
@@ -89,7 +90,7 @@ export function ProfileForm({ customer }: { customer: Customer }) {
     <h2 className="text-block font-bold text-ink">Личные данные</h2>
     <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
       <div>
-        <label className={label} htmlFor="profile-name">Имя</label>
+        <label className={label} htmlFor="profile-name"><T text="Имя" /></label>
         <input className={`mt-1 ${field} ${border(errors.name)}`} defaultValue={customer.name} id="profile-name" name="name" />
         <FieldError error={errors.name} />
       </div>
@@ -104,7 +105,7 @@ export function ProfileForm({ customer }: { customer: Customer }) {
         <FieldError error={errors.email} />
       </div>
       <div>
-        <span className={label}>Телефон</span>
+        <span className={label}><T text="Телефон" /></span>
         <div className="mt-1"><PhoneInput defaultValue={customer.phone} onValueChange={(value, valid) => { setPhone(value); setPhoneValid(valid); }} showError={Boolean(errors.phone)} /></div>
         <FieldError error={errors.phone} />
       </div>
@@ -238,7 +239,7 @@ export function AddressBook({ initial }: { initial: Address[] }) {
     {errors.form && <p className="mt-3 text-body text-accent" role="alert">{errors.form}</p>}
     <div className="mt-4 flex flex-wrap gap-2">
       <button className={primary} disabled={busy || !ready} type="submit">{busy ? "Сохраняем…" : "Сохранить адрес"}</button>
-      <button className={ghost} onClick={() => { setEditing(null); setAdding(false); setErrors({}); }} type="button">Отмена</button>
+      <button className={ghost} onClick={() => { setEditing(null); setAdding(false); setErrors({}); }} type="button"><T text="Отмена" /></button>
     </div>
   </form>;
 

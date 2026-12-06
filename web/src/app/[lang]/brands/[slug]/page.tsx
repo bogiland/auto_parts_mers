@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -20,5 +21,5 @@ export default async function Page({params,searchParams}:Props) {
   const home=await getLiveHomepage(); const query=await searchParams;
   const listing=await catalogListing({...query,brand:brand.name},{},[]);
   const current=listing.filters.page;
-  return <><SiteHeader hours={home.hours} phone={home.phone}/><main className="container-site section-stack"><section className="rounded-ui bg-white p-4 xl:p-8"><Link className="text-body text-ink-2" href="/brands">Все бренды</Link><h1 className="mt-4 text-section font-bold">Запчасти {brand.name}</h1><p className="mt-4 whitespace-pre-line text-body text-ink-2">{brand.text}</p><div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">{listing.products.map(product=><ProductCard key={product.id} product={product}/>)}</div>{listing.total>24&&<nav className="mt-4 flex gap-4">{current>1&&<Link href={`?page=${current-1}`}>Назад</Link>}{current*24<listing.total&&<Link href={`?page=${current+1}`}>Далее</Link>}</nav>}</section></main><SiteFooter/></>;
+  return <><SiteHeader hours={home.hours} phone={home.phone}/><main className="container-site section-stack"><section className="rounded-ui bg-white p-4 xl:p-8"><Link className="text-body text-ink-2" href="/brands">Все бренды</Link><h1 className="mt-4 text-section font-bold">Запчасти {brand.name}</h1><p className="mt-4 whitespace-pre-line text-body text-ink-2">{brand.text}</p><div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">{listing.products.map(product=><ProductCard key={product.id} product={product}/>)}</div>{listing.total>24&&<nav className="mt-4 flex gap-4">{current>1&&<Link href={`?page=${current-1}`}><T text="Назад" /></Link>}{current*24<listing.total&&<Link href={`?page=${current+1}`}><T text="Далее" /></Link>}</nav>}</section></main><SiteFooter/></>;
 }

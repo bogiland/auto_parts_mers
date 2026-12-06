@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import Link from "@/components/ui/LocaleLink";
 import { notFound } from "next/navigation";
 import { permanentRedirect, redirect } from "@/lib/locale-redirect";
@@ -90,7 +91,7 @@ export default async function CatalogCategoryPage({ params, searchParams }: Cata
     const makes = await showroomVehicles();
     content = <main className="container-site section-stack bg-surface-2 pb-12 pt-4"><section className="rounded-ui bg-white p-4 desktop:p-6"><h1 className="text-section font-bold text-ink">Все марки автомобилей</h1><p className="mt-2 text-body text-ink-2">Показаны марки, детали с которых есть у нас на складе.</p><div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4 desktop:grid-cols-5">{makes.map((make) => <Link className="rounded-ui p-3 text-body font-bold text-ink hover:bg-surface-2" href={`/catalog/legkovye/${make.slug}`} key={make.slug}>{make.name}<span className="block text-meta font-normal text-ink-2">{make.inStock} в наличии</span></Link>)}</div></section></main>;
   } else if (directionSlug === "legkovye" && first === "categories") {
-    content = <main className="container-site section-stack bg-surface-2 pb-12 pt-4"><section className="rounded-ui bg-white p-4 desktop:p-6"><h1 className="mb-4 text-section font-bold text-ink">Все категории</h1><div className="grid grid-cols-2 gap-2 md:grid-cols-4 desktop:grid-cols-6">{homepage.categories.map((category) => <Link className="rounded-ui bg-surface-2 p-3 text-body font-bold text-ink hover:text-accent" href={`/catalog/legkovye/${category.slug}`} key={category.id}>{category.name}</Link>)}</div></section></main>;
+    content = <main className="container-site section-stack bg-surface-2 pb-12 pt-4"><section className="rounded-ui bg-white p-4 desktop:p-6"><h1 className="mb-4 text-section font-bold text-ink"><T text="Все категории" /></h1><div className="grid grid-cols-2 gap-2 md:grid-cols-4 desktop:grid-cols-6">{homepage.categories.map((category) => <Link className="rounded-ui bg-surface-2 p-3 text-body font-bold text-ink hover:text-accent" href={`/catalog/legkovye/${category.slug}`} key={category.id}>{category.name}</Link>)}</div></section></main>;
   } else if (directionSlug === "legkovye" && first === "all") {
     content = <CatalogResultsPage categoryName="Все запчасти" pathOverride="/catalog/legkovye/all" homepage={homepage} searchParams={query} />;
   } else if (directionSlug !== "legkovye" && first === "all" && categoryPath.length === 1) {

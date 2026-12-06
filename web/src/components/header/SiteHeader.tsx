@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import { MapPin, MessageCircle, Phone, Send } from "lucide-react";
 import Image from "next/image";
 import Link from "@/components/ui/LocaleLink";
@@ -14,6 +15,8 @@ import { DesktopMainRow } from "./DesktopMainRow";
 import { MobileTabBar } from "./MobileTabBar";
 import { SupportLauncher } from "./SupportLauncher";
 import { messenger, storeHours } from "@/lib/store-info";
+import { LanguageSwitch } from "./LanguageSwitch";
+import { requestLocale } from "@/lib/request-locale";
 
 interface SiteHeaderProps {
   hours: string;
@@ -25,6 +28,7 @@ interface SiteHeaderProps {
 const catalogLinks = [{ label: "Легковые запчасти", href: "/catalog/legkovye" }, { label: "Автохимия", href: "/catalog/avtohimiya" }];
 
 export async function SiteHeader({ hours }: SiteHeaderProps) {
+  const lang = await requestLocale();
   // Вошедший покупатель видит своё имя вместо «Войти» и попадает сразу в кабинет.
   const [customer, settings, categories] = await Promise.all([currentCustomer(), getSettings(), publicCategories()]);
   const primaryPhone = settings.phones.pmr;
@@ -60,7 +64,7 @@ export async function SiteHeader({ hours }: SiteHeaderProps) {
             </div>
           </div>
           <nav aria-label="Разделы каталога" className="header-mobile-nav scroller-x h-11 items-center bg-header px-4 text-nav font-medium text-white" data-scroller>
-            {navigation.map((link) => <Link className={link.label === "Акции" ? "shrink-0 font-bold text-accent" : "shrink-0 hover:text-accent"} href={link.href} key={link.href}>{link.label}</Link>)}
+            {navigation.map((link) => <Link className={link.label === "Акции" ? "shrink-0 font-bold text-accent" : "shrink-0 hover:text-accent"} href={link.href} key={link.href}><T text={link.label} /></Link>)}
           </nav>
         </div>
   
@@ -69,26 +73,28 @@ export async function SiteHeader({ hours }: SiteHeaderProps) {
             <div className="container-site flex min-w-0 items-center justify-between text-body text-white">
               <div className="flex min-w-0 items-center">
                 {contacts
-                  ? <Link className="flex shrink-0 items-center gap-1 font-bold" href={contacts.href}><MapPin aria-hidden="true" size={16} />Слободзея</Link>
-                  : <span className="flex shrink-0 items-center gap-1 font-bold"><MapPin aria-hidden="true" size={16} />Слободзея</span>}
+                  ? <Link className="flex shrink-0 items-center gap-1 font-bold" href={contacts.href}><MapPin aria-hidden="true" size={16} /><T text="Слободзея" /></Link>
+                  : <span className="flex shrink-0 items-center gap-1 font-bold"><MapPin aria-hidden="true" size={16} /><T text="Слободзея" /></span>}
                 <nav aria-label="Информация о компании" className="header-top-links flex min-w-0 items-center gap-4 text-white/60">
-                  {topLinks.map((link) => <Link className="hover:text-white" href={link.href} key={link.href}>{link.label}</Link>)}
+                  {topLinks.map((link) => <Link className="hover:text-white" href={link.href} key={link.href}><T text={link.label} /></Link>)}
                 </nav>
               </div>
               <div className="flex shrink-0 items-center gap-4 text-white/60">
+                <Suspense fallback={null}><LanguageSwitch /></Suspense>
                 <span className="text-meta" data-header-hours>{storeHours.short}</span>
-                  {primaryPhone ? <a className="whitespace-nowrap text-lead font-bold text-white hover:underline" href={`tel:${primaryPhone.replace(/[^\d+]/g, "")}`} title={storeHours.full}>{primaryPhone}</a> : <Link className="text-lead font-bold text-white" href="/#expert-request">Помощь эксперта</Link>}
+                  {primaryPhone ? <a className="whitespace-nowrap text-lead font-bold text-white hover:underline" href={`tel:${primaryPhone.replace(/[^\d+]/g, "")}`} title={storeHours.full}>{primaryPhone}</a> : <Link className="text-lead font-bold text-white" href="/#expert-request"><T text="Помощь эксперта" /></Link>}
               </div>
             </div>
           </div>
           <div className="bg-header">
             <DesktopMainRow account={account} hours={storeHours.full} categories={categories} />
             <nav aria-label="Основная навигация" className="container-site flex h-9 items-center justify-between gap-4 pb-3 text-body text-white">
-              {navigation.map((link) => <Link className={link.label === "Акции" ? "font-bold text-accent" : "hover:text-accent"} href={link.href} key={link.href}>{link.label}</Link>)}
+              {navigation.map((link) => <Link className={link.label === "Акции" ? "font-bold text-accent" : "hover:text-accent"} href={link.href} key={link.href}><T text={link.label} /></Link>)}
             </nav>
           </div>
         </div>
         <MobileTabBar account={account} />
+        <div className="flex min-w-0 items-center justify-center gap-4 bg-header-dark py-1 text-meta text-white"><span className="desktop:hidden"><Suspense fallback={null}><LanguageSwitch /></Suspense></span>{lang === "ro" ? "Scrieți-ne în română" : "Vorbim română"}</div>
       </header>
       <SupportLauncher telegram={telegram} whatsapp={whatsapp} />
     </>

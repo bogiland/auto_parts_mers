@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 
 import { ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -68,7 +69,7 @@ export function VehiclePicker({ makes = [] }: { makes?: PickerMake[] }) {
 
   return <div className="rounded-ui bg-white p-4 desktop:p-6"><div className="flex min-w-0 flex-col gap-4 md:grid md:grid-cols-2 desktop:flex desktop:flex-row">
     <span className="order-2 text-center text-body text-ink-3 md:hidden">или</span>
-    <form className="order-3 flex min-w-0 flex-1 flex-col justify-center border-t border-line pt-4 desktop:order-1 desktop:border-r desktop:border-t-0 desktop:pr-4 desktop:pt-0" onSubmit={(event) => { event.preventDefault(); if (article.trim()) router.push(`/search?q=${encodeURIComponent(article.trim())}`); }}><h2 className="text-lead font-bold text-ink">Поиск по артикулу</h2><label className="mt-3"><span className="sr-only">Артикул, OEM-номер или название детали</span><input className="h-control w-full rounded-ui bg-surface-2 px-3 text-body text-ink outline-none focus:ring-1 focus:ring-accent" onChange={(event) => setArticle(event.target.value)} placeholder="A000-420-91-20" value={article} /></label><button className="mt-3 ml-auto inline-flex h-btn items-center gap-2 rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" type="submit"><Search size={16} />Найти</button></form>
+    <form className="order-3 flex min-w-0 flex-1 flex-col justify-center border-t border-line pt-4 desktop:order-1 desktop:border-r desktop:border-t-0 desktop:pr-4 desktop:pt-0" onSubmit={(event) => { event.preventDefault(); if (article.trim()) router.push(`/search?q=${encodeURIComponent(article.trim())}`); }}><h2 className="text-lead font-bold text-ink">Поиск по артикулу</h2><label className="mt-3"><span className="sr-only">Артикул, OEM-номер или название детали</span><input className="h-control w-full rounded-ui bg-surface-2 px-3 text-body text-ink outline-none focus:ring-1 focus:ring-accent" onChange={(event) => setArticle(event.target.value)} placeholder="A000-420-91-20" value={article} /></label><button className="mt-3 ml-auto inline-flex h-btn items-center gap-2 rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" type="submit"><Search size={16} /><T text="Найти" /></button></form>
     <span className="order-1 hidden self-center text-body text-ink-3 desktop:block">или</span>
     <div className="order-1 min-w-0 flex-1 desktop:order-3">
       <h2 className="text-lead font-bold text-ink">Поиск по марке</h2>
@@ -79,7 +80,7 @@ export function VehiclePicker({ makes = [] }: { makes?: PickerMake[] }) {
           <Field disabled={!brand} label="Модель" onChange={chooseModel} options={modelOptions} value={model} />
           {generationOptions.length > 1 ? <Field disabled={!model} label="Кузов" onChange={setGeneration} options={generationOptions} value={generation} /> : null}
         </div>
-        <button className="mt-3 ml-auto inline-flex h-btn items-center gap-2 rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:bg-ink-3" disabled={!brand || !model} onClick={findVehicle} type="button"><Search size={16} />Найти</button>
+        <button className="mt-3 ml-auto inline-flex h-btn items-center gap-2 rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover disabled:bg-ink-3" disabled={!brand || !model} onClick={findVehicle} type="button"><Search size={16} /><T text="Найти" /></button>
       </> : <p className="mt-3 text-body text-ink-2">Пока нет машин с доступными деталями. Оставьте заявку, и оператор подберёт деталь вручную.</p>}
     </div>
   </div></div>;

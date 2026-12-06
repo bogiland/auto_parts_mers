@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 
 import { Plus, Trash2 } from "lucide-react";
 import Link from "@/components/ui/LocaleLink";
@@ -19,7 +20,7 @@ export function CartControl({ product, className = "", showCartLink = false }: {
     return <PriceRequest className={className} product={product} />;
   }
   if (product.stock === 0) return <PriceRequest className={className} label="Узнать наличие" product={product} />;
-  if (quantity === 0) return <button className={`h-11 rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover ${className}`} data-add-to-cart onClick={() => setCartQuantity(product, 1)} type="button">В корзину</button>;
+  if (quantity === 0) return <button className={`h-11 rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover ${className}`} data-add-to-cart onClick={() => setCartQuantity(product, 1)} type="button"><T text="В корзину" /></button>;
   const full = quantity >= available;
   const control = <div aria-label="Количество в корзине" className={`flex h-11 items-center justify-between rounded-ui border border-accent text-body text-accent ${className}`}>
     <button aria-label={`Удалить ${product.name} из корзины`} className="grid h-full w-11 place-items-center" onClick={() => setCartQuantity(product, 0)} type="button"><Trash2 size={17} /></button>
@@ -31,6 +32,6 @@ export function CartControl({ product, className = "", showCartLink = false }: {
   if (!showCartLink) return control;
   return <div className="grid min-w-0 gap-2">
     {control}
-    <Link className="flex h-11 items-center justify-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" data-go-to-cart href="/cart">Перейти в корзину →</Link>
+    <Link className="flex h-11 items-center justify-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" data-go-to-cart href="/cart"><T text="Перейти в корзину →" /></Link>
   </div>;
 }

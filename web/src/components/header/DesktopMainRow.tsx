@@ -1,4 +1,5 @@
 import { Heart, ShoppingCart, UserRound } from "lucide-react";
+import { T } from "@/components/ui/T";
 import Image from "next/image";
 import Link from "@/components/ui/LocaleLink";
 import { Suspense, type ReactNode } from "react";
@@ -24,7 +25,7 @@ function HeaderAction({ href, icon, label, badge = false, favorites = false }: {
         {badge ? <CartBadge /> : null}
         {favorites ? <FavoritesBadge /> : null}
       </span>
-      <span>{label}</span>
+      <span><T text={label} /></span>
     </Link>
   );
 }

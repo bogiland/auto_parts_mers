@@ -57,6 +57,7 @@ export interface Product {
   oem?: string;
   name: string;
   brand: string;
+  nameRo?: string;
   priceMdl: number | null;
   priceMode: PriceMode;
   rating: number;

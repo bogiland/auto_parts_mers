@@ -7,6 +7,9 @@ import { many } from "@/lib/db";
 import { notDemo } from "@/lib/demo";
 import { formatRub } from "@/lib/money";
 import { carsWord, partsWord } from "@/lib/inventory-text";
+import { requestLocale } from "./request-locale";
+import { getSettings } from "./checkout-db";
+import { formatPrice } from "./money";
 const landingDonors = cache(publicDonors);
 const landingCategories = cache(publicCategories);
 
@@ -26,10 +29,12 @@ export const bodyLanding = cache(async (make: string, body: string, category: st
   const prices = rows.filter((row) => !selected || selected.ids.includes(row.category_id)).map((row) => Number(row.price)).filter((price) => price > 0);
   const categories = groups.map((group) => ({ ...group, count: count(group.ids) })).filter((group) => group.count > 0).sort((a, b) => b.count - a.count);
   const name = `${donors[0].make} ${donors[0].generation}`;
-  const title = selected ? `${selected.name} ${name}` : `Запчасти ${name}`;
+  const lang = await requestLocale();
+  const title = selected ? `${selected.name} ${name}` : lang === "ro" ? `Piese second hand ${name}` : `Запчасти ${name}`;
   const ownText = category ? [] : await many<{ seo_text: string }>("SELECT g.seo_text FROM donors d JOIN ref_generations g ON g.id=d.generation_id WHERE d.id=ANY($1::text[]) AND g.seo_text<>'' ORDER BY d.created_at DESC LIMIT 1", [donors.map((donor) => donor.id)]);
   const text = `На складе ${total} ${partsWord(total)} для ${name} с ${donors.length} ${carsWord(donors.length)}${prices.length ? `, от ${formatRub(Math.min(...prices))} ПМР` : ""}.${categories.length && !selected ? ` Больше всего: ${categories.slice(0, 2).map((item) => item.name.toLowerCase()).join(" и ")}.` : ""}`;
-  return { name, title, text: ownText[0]?.seo_text || text, total, donorIds: donors.map((donor) => donor.id), categoryIds: selected?.ids, categories, path: `/catalog/legkovye/${make}/${body}${category ? `/${category}` : ""}` };
+  const roText = `Piese SH pentru ${name} din dezmembrare, în Slobozia. ${total} piese în stoc${prices.length ? `, de la ${formatPrice(Math.min(...prices), "ro", Number((await getSettings()).rates.mdl) || null)}` : ""}. Livrare în Moldova și Transnistria. Vorbim română.`;
+  return { name, title, text: lang === "ro" ? roText : ownText[0]?.seo_text || text, total, donorIds: donors.map((donor) => donor.id), categoryIds: selected?.ids, categories, path: `/catalog/legkovye/${make}/${body}${category ? `/${category}` : ""}` };
 });
 
 /** Sitemap reads body/category counts in one query, rather than loading each page. */

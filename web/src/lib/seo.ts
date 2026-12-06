@@ -107,15 +107,19 @@ export type PageSeo = {
   type?: "website" | "article";
 };
 
-export function pageMetadata(seo: PageSeo): Metadata {
-  const url = absolute(seo.path);
+export async function pageMetadata(seo: PageSeo): Promise<Metadata> {
+  const { requestLocale } = await import("./request-locale");
+  const { translatedPath } = await import("./translated-path");
+  const lang = await requestLocale();
+  const translated = await translatedPath(seo.path);
+  const url = absolute(seo.path, lang);
   const image = seo.image ? (seo.image.startsWith("http") ? seo.image : `${siteUrl()}${seo.image}`) : undefined;
   return {
     title: { absolute: seo.title },
     description: seo.description,
-    alternates: { canonical: url, languages: { ru: url } },
-    robots: seo.noindex ? { index: false, follow: true } : undefined,
-    openGraph: { title: seo.title, description: seo.description, url, type: seo.type ?? "website", locale: "ru_RU", ...(image ? { images: [{ url: image }] } : {}) },
+    alternates: { canonical: url, languages: { ru: absolute(seo.path, "ru"), ...(translated ? { ro: absolute(seo.path, "ro") } : {}), "x-default": absolute(seo.path, "ru") } },
+    robots: seo.noindex || (lang === "ro" && !translated) ? { index: false, follow: true } : undefined,
+    openGraph: { title: seo.title, description: seo.description, url, type: seo.type ?? "website", locale: lang === "ro" ? "ro_MD" : "ru_RU", ...(image ? { images: [{ url: image }] } : {}) },
   };
 }
 

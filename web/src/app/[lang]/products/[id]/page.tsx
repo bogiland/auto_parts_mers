@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import Link from "@/components/ui/LocaleLink";
 import { cache } from "react";
 import { notFound } from "next/navigation";
@@ -36,13 +37,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/products/[id]">) {
-  const { id } = await params;
+  const { id, lang } = await params;
   const [own, site] = await Promise.all([partForPage(id), siteName()]);
   if (own && !own.hidden && own.sku && (showDemo() || !own.demo)) {
     const sale = saleState(own);
     const product = await toStoreProduct(own);
     const identity = await productIdentity(own);
-    return pageMetadata({ path: productPath(product), title: productTitle(own, site, identity), description: productDescription(own, sale, identity), image: product.images?.[0]?.url, noindex: sale === "gone" });
+    return pageMetadata({ path: productPath(product), title: productTitle(own, site, identity, lang === "ro" ? "ro" : "ru"), description: productDescription(own, sale, identity, lang === "ro" ? "ro" : "ru"), image: product.images?.[0]?.url, noindex: sale === "gone" || (lang === "ro" && !own.nameRo.trim()) });
   }
   const homepage = await getHomepage();
   const starter = [...homepage.popularProducts, ...homepage.recommendedProducts].find((item) => item.id === id);
@@ -126,10 +127,10 @@ export default async function ProductPage({ params }: PageProps<"/[lang]/product
         <nav aria-label="Хлебные крошки" className="min-w-0 break-words text-meta text-ink-2">
           {crumbs.map((crumb, index) => <span key={`${crumb.name}-${index}`}>{index ? <span aria-hidden="true"> / </span> : null}{crumb.path ? <Link className="hover:text-accent" href={crumb.path}>{crumb.name}</Link> : <span className="text-ink">{crumb.name}</span>}</span>)}
         </nav>
-        {own ? <JsonLd data={productLd(own, product, sale)} /> : null}
+        {own ? <JsonLd data={await productLd(own, product, sale)} /> : null}
         <JsonLd data={breadcrumbLd(crumbs)} />
         {sale !== "available" && own ? <section className="grid min-w-0 gap-3 rounded-ui border border-line bg-white p-4" data-sold>
-          <p className="text-block font-bold text-ink">Продано{own.soldAt ? ` ${new Date(own.soldAt).toLocaleDateString("ru-RU")}` : ""}</p>
+          <p className="text-block font-bold text-ink"><T text="Продано" />{own.soldAt ? ` ${new Date(own.soldAt).toLocaleDateString("ru-RU")}` : ""}</p>
           <p className="text-body text-ink-2">Эту деталь уже купили. {sameBody.length ? `Ниже то, что ещё есть с ${targetCar?.label ?? "этой машины"}.` : "Оставьте заявку, и мы проверим, нет ли такой же с другой машины."}</p>
           {sameBody.length ? <><SectionHeader href={targetCar ? `/catalog/legkovye/${targetCar.slug}` : undefined} linkText="Все детали" title={`Ещё с ${targetCar?.label ?? "этой машины"}`} /><ProductRail products={sameBody} /></> : null}
         </section> : null}

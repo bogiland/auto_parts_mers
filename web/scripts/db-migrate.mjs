@@ -36,6 +36,7 @@ await client.connect();
 try {
   await client.query(schema);
   await client.query(readFileSync(path.join("db", "operations.sql"), "utf8"));
+  await client.query(readFileSync(path.join("db", "p24-marketplace.sql"), "utf8"));
   // П19: адреса деталей из названия и OEM; старые — в историю для 301.
   const { reslugProducts } = await import("./seo-slugs.mjs");
   await reslugProducts(client);

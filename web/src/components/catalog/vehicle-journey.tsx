@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import Link from "@/components/ui/LocaleLink";
 
 import Image from "next/image";
@@ -24,7 +25,7 @@ import { donorsOf, showroomMake, type ShowroomMake } from "@/lib/vehicles-db";
 
 function Crumbs({ items }: { items: { href?: string; label: string }[] }) {
   return <nav aria-label="Хлебные крошки" className="flex flex-wrap gap-2 text-meta text-ink-2">
-    <Link href="/">Главная</Link>
+    <Link href="/"><T text="Главная" /></Link>
     {items.map((item) => <span key={item.label}>/ {item.href ? <Link className="hover:text-accent" href={item.href}>{item.label}</Link> : item.label}</span>)}
   </nav>;
 }
@@ -110,11 +111,11 @@ export async function VehicleJourney({ homepage, path }: { homepage: HomepageDat
     <div className="mt-4 flex flex-wrap gap-2">
       <a className="inline-flex h-11 items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" data-car-request-button href="#car-request">Заявка на подбор</a>
       <Link className="inline-flex h-11 items-center rounded-ui border border-accent px-4 text-btn font-bold text-accent" href={`${listing}&availability=in_stock`}>Что в наличии</Link>
-      <Link className="inline-flex h-11 items-center rounded-ui border border-line px-4 text-btn font-bold text-ink" href={listing}>Все детали</Link>
+      <Link className="inline-flex h-11 items-center rounded-ui border border-line px-4 text-btn font-bold text-ink" href={listing}><T text="Все детали" /></Link>
     </div>
     <RememberCar car={{ slug: carSlug, label: title }} explicit />
     {own.products.length ? <div className="mt-6 grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3 md:gap-4 xl:grid-cols-4">{own.products.slice(0, 12).map((product) => <ProductCard carDonorIds={donors} key={product.id} product={product} />)}</div> : null}
-    {own.total > 12 ? <Link className="mt-4 inline-flex min-h-11 items-center text-body font-bold text-accent hover:text-accent-hover" href={listing}>Все {own.total} {partsWord(own.total)} →</Link> : null}
+    {own.total > 12 ? <Link className="mt-4 inline-flex min-h-11 items-center text-body font-bold text-accent hover:text-accent-hover" href={listing}><T text="Все" />{own.total} {partsWord(own.total)} →</Link> : null}
     <div className="mt-6 scroll-mt-32" id="car-request"><DonorRequest vehicle={title} /></div>
   </Shell>;
 }

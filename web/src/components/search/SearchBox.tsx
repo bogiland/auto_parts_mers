@@ -1,4 +1,7 @@
 "use client";
+import { T } from "@/components/ui/T";
+import { useT } from "@/components/ui/T";
+import { usePrice } from "@/components/layout/LocaleProvider";
 
 import { Search } from "lucide-react";
 import Image from "next/image";
@@ -45,11 +48,13 @@ export function SearchBoxFallback({ mobile = false }: SearchBoxProps) {
 }
 
 export function SearchBox({ mobile = false }: SearchBoxProps) {
+  const t = useT();
+  const price = usePrice();
   const router = useRouter();
   const searchParams = useSearchParams();
   const listId = useId();
   const inputId = mobile ? "mobile-catalog-search" : "catalog-search";
-  const placeholder = mobile ? "Поиск по коду или названию" : "Поиск по коду детали, модели или категории";
+  const placeholder = t(mobile ? "Поиск по коду или названию" : "Поиск по коду детали, модели или категории");
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [isOpen, setIsOpen] = useState(false);
   // П10: подсказки — только когда человек сам взялся за поле. Раньше на странице поиска запрос
@@ -70,12 +75,12 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
         id: `product-${product.id}`,
         image: product.thumb.url,
         label: product.name,
-        price: product.price ? `${product.price.toLocaleString("ru-RU")} руб.` : "Уточнить цену",
+        price: price(product.price || null),
       })),
       ...suggestions.categories.map((category) => ({ description: category.path, href: `/catalog/legkovye/${category.slug}?${categoryParams}`, id: `category-${category.slug}`, label: category.name })),
       ...suggestions.brands.map((brand) => ({ href: `/search?q=${encodeURIComponent(query)}&brand=${encodeURIComponent(brand.name)}&from_global=true`, id: `brand-${brand.slug}`, label: brand.name })),
     ];
-  }, [query, suggestions]);
+  }, [query, suggestions, price]);
 
   useEffect(() => {
     const normalized = normalizeQuery(query);
@@ -186,7 +191,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
               const index = items.findIndex((item) => item.id === `product-${product.id}`);
               return <Link aria-selected={activeIndex === index} className={`flex min-w-0 items-center gap-3 px-3 py-2 ${activeIndex === index ? "bg-surface-2" : "hover:bg-surface-2"}`} href={`/products/${product.slug}`} id={`${listId}-product-${product.id}`} key={product.id} onClick={close} role="option"><div className="relative h-10 w-10 shrink-0"><Image alt="" className="object-contain" fill sizes="40px" src={product.thumb.url} /></div><div className="min-w-0 flex-1"><p className="truncate text-body text-ink"><Highlight query={query} value={product.name} /></p><p className="truncate text-meta text-ink-2">{product.brand} · {product.sku}</p></div><span className="shrink-0 text-meta font-bold text-accent">{product.price ? `${product.price.toLocaleString("ru-RU")} руб.` : "Уточнить цену"}</span></Link>;
             })}</div> : null}
-            {!isLoading && suggestions?.categories.length ? <div className="border-b border-line py-2"><p className="px-3 py-2 text-meta font-bold text-ink-2">Категории</p>{suggestions.categories.map((category) => {
+            {!isLoading && suggestions?.categories.length ? <div className="border-b border-line py-2"><p className="px-3 py-2 text-meta font-bold text-ink-2"><T text="Категории" /></p>{suggestions.categories.map((category) => {
               const index = items.findIndex((item) => item.id === `category-${category.slug}`);
               const categoryParams = new URLSearchParams({ from_global: "true", q: query }).toString();
               return <Link aria-selected={activeIndex === index} className={`block px-3 py-2 ${activeIndex === index ? "bg-surface-2" : "hover:bg-surface-2"}`} href={`/catalog/legkovye/${category.slug}?${categoryParams}`} id={`${listId}-category-${category.slug}`} key={category.slug} onClick={close} role="option"><p className="text-body text-ink"><Highlight query={query} value={category.name} /></p><p className="truncate text-meta text-ink-2">{category.path}</p></Link>;
@@ -195,7 +200,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
               const index = items.findIndex((item) => item.id === `brand-${brand.slug}`);
               return <Link aria-selected={activeIndex === index} className={`block px-3 py-2 text-body text-ink ${activeIndex === index ? "bg-surface-2" : "hover:bg-surface-2"}`} href={`/search?q=${encodeURIComponent(query)}&brand=${encodeURIComponent(brand.name)}&from_global=true`} id={`${listId}-brand-${brand.slug}`} key={brand.slug} onClick={close} role="option"><Highlight query={query} value={brand.name} /></Link>;
             })}</div> : null}
-            {isEmpty ? <div className="p-4"><p className="text-body text-ink">Ничего не нашли. Оператор подберёт деталь бесплатно</p><Link className="mt-3 inline-flex h-btn items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" href="/#expert-request" onClick={close}>Оставить заявку</Link></div> : null}
+            {isEmpty ? <div className="p-4"><p className="text-body text-ink">Ничего не нашли. Оператор подберёт деталь бесплатно</p><Link className="mt-3 inline-flex h-btn items-center rounded-ui bg-accent px-4 text-btn font-bold text-white hover:bg-accent-hover" href="/#expert-request" onClick={close}><T text="Оставить заявку" /></Link></div> : null}
           </section>
         ) : null}
       </form>

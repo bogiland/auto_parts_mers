@@ -11,6 +11,7 @@ import { bodySitemapEntries } from "@/lib/body-landing";
 import { aggregateCodes, aggregateInventory } from "@/lib/aggregate-landing";
 import { geoPages } from "@/lib/geo-pages";
 import { stockedBrands } from "@/lib/brand-landing";
+import { translatedPath } from "@/lib/translated-path";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,5 +74,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     AND (p.stock>0 OR NULLIF(p.sold_at,'')::timestamptz > now()-interval '90 days')
     ORDER BY CASE WHEN p.stock>0 THEN 0 ELSE 1 END,p.updated_at DESC`);
   for (const product of products) add(`/products/${product.slug || product.id}`, 0.6, product.updated_at);
+  for (const entry of [...entries.values()]) {
+    const path = new URL(entry.url).pathname.replace(/^\/ru/, "") || "/";
+    if (!await translatedPath(path)) continue;
+    const ro = absolute(path, "ro");
+    const languages = { ru: entry.url, ro, "x-default": entry.url };
+    entry.alternates = { languages };
+    entries.set(ro, { ...entry, url: ro, alternates: { languages } });
+  }
   return [...entries.values()];
 }

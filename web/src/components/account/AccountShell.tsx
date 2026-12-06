@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import Link from "@/components/ui/LocaleLink";
 import type { ReactNode } from "react";
 import { Heart, Lock, Pencil, ShoppingCart, Truck, UserRound } from "lucide-react";
@@ -16,7 +17,7 @@ const menu = [
 export function AccountShell({ active, title, children }: { active: string; title: string; children: ReactNode }) {
   return <main className="container-site section-stack">
     <section className="min-w-0">
-      <p className="text-meta text-ink-2"><Link className="hover:text-accent" href="/">Главная</Link> / <Link className="hover:text-accent" href="/account">Кабинет</Link>{active === "/account" ? "" : ` / ${title}`}</p>
+      <p className="text-meta text-ink-2"><Link className="hover:text-accent" href="/"><T text="Главная" /></Link> / <Link className="hover:text-accent" href="/account">Кабинет</Link>{active === "/account" ? "" : ` / ${title}`}</p>
       <h1 className="mt-2 text-section font-bold text-ink">{title}</h1>
     </section>
 

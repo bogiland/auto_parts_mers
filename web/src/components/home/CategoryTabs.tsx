@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/components/ui/T";
 
 import { ChevronRight, type LucideIcon, Battery, CircleDot, Cog, Disc3, Grid2X2, Wrench } from "lucide-react";
 import Image from "next/image";
@@ -66,7 +67,7 @@ export function CategoryTabs({ own = [] }: { own?: OwnCategoryGroup[] }) {
           </Link>
         ))}
       </div>
-      <div className="mt-4 text-center"><Link className="inline-flex min-h-11 items-center text-body text-ink underline hover:text-accent" href="/catalog/legkovye">Перейти в каталог</Link></div>
+      <div className="mt-4 text-center"><Link className="inline-flex min-h-11 items-center text-body text-ink underline hover:text-accent" href="/catalog/legkovye"><T text="Перейти в каталог" /></Link></div>
     </section>
   );
 }

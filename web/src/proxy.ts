@@ -57,6 +57,12 @@ const maxBodyBytes = 12_000_000;
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  // Read uploads at request time: Next's public-file index is fixed at startup.
+  if (path.startsWith("/uploads/")) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/api/public-upload/${path.slice("/uploads/".length)}`;
+    return NextResponse.rewrite(url);
+  }
   const bare = path.replace(/^\/(ru|ro)(?=\/|$)/, "") || "/";
   const productAlias = /^(GET|HEAD)$/.test(request.method) ? /^\/products\/([^/]+)\/?$/.exec(bare)?.[1] : undefined;
   let decodedAlias = productAlias;
@@ -124,5 +130,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Только обычные страницы: статика, изображения и служебные файлы не трогаются.
-  matcher: ["/((?!_next/static|_next/image|uploads|images|demo|favicon.ico|robots.txt|sitemap.xml).*)"],
+  matcher: ["/((?!_next/static|_next/image|images|demo|favicon.ico|robots.txt|sitemap.xml).*)"],
 };

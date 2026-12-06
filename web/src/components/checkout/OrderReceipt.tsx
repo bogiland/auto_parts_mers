@@ -4,11 +4,11 @@ import { Check, Copy } from "lucide-react";
 import Link from "@/components/ui/LocaleLink";
 import { useState } from "react";
 import type { OrderResult } from "@/lib/checkout-db";
-import { formatRub } from "@/lib/money";
+import { usePrice } from "@/components/layout/LocaleProvider";
 import { OrderPickup } from "./OrderPickup";
 
-const money = formatRub;
 export function OrderReceipt({ order }: { order: OrderResult }) {
+  const money = usePrice();
   const [copied, setCopied] = useState(false);
   const statusUrl = typeof window === "undefined" ? `/ru/order/s/${order.token}` : `${window.location.origin}/ru/order/s/${order.token}`;
   const stages = ["received", "confirmed", "ready", "issued"];

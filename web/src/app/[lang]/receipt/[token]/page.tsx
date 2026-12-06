@@ -1,3 +1,4 @@
+import { T } from "@/components/ui/T";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
@@ -69,7 +70,7 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
           <thead><tr className="border-b border-line text-left text-meta text-ink-2">
             <th className="py-2 pr-2 font-medium">Деталь</th>
             <th className="py-2 pr-2 font-medium">Артикул</th>
-            <th className="py-2 pr-2 font-medium">Состояние</th>
+            <th className="py-2 pr-2 font-medium"><T text="Состояние" /></th>
             <th className="py-2 pr-2 text-right font-medium">Кол.</th>
             <th className="py-2 text-right font-medium">Сумма</th>
           </tr></thead>
