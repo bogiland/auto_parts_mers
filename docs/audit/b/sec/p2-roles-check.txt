@@ -1,0 +1,66 @@
+### Страницы админки
+
+  /admin                 guest 307 · operator 307 · owner 307
+  /admin/dashboard       guest 307 · operator 200 · owner 200
+  /admin/orders          guest 307 · operator 200 · owner 200
+  /admin/inventory       guest 307 · operator 200 · owner 200
+  /admin/requests        guest 307 · operator 200 · owner 200
+  /admin/applications    guest 307 · operator 307 (ждали 200) · owner 307 (ждали 200)
+  /admin/donors          guest 307 · operator 200 · owner 200
+  /admin/reference       guest 307 · operator 404 · owner 200
+  /admin/clients         guest 307 · operator 200 · owner 200
+  /admin/tasks           guest 307 · operator 307 (ждали 200) · owner 307 (ждали 200)
+  /admin/journal         guest 307 · operator 404 · owner 200
+  /admin/costs           guest 307 · operator 404 · owner 200
+  /admin/candidates      guest 307 · operator 404 · owner 307 (ждали 200)
+  /admin/returns         guest 307 · operator 200 · owner 200
+  /admin/money           guest 307 · operator 404 · owner 200
+  /admin/reports         guest 307 · operator 404 · owner 307 (ждали 200)
+  /admin/users           guest 307 · operator 404 · owner 200
+  /admin/settings        guest 307 · operator 404 · owner 200
+  /admin/pages           guest 307 · operator 404 · owner 200
+  /admin/news            guest 307 · operator 200 (ждали 404) · owner 200
+  /admin/vacancies       guest 307 · operator 404 · owner 200
+  /admin/advertising     guest 307 · operator 404 · owner 200
+
+### Действия API
+
+  смена роли               guest 401 · operator 403 · owner 403
+  создание сотрудника      guest 401 · operator 403 · owner 403
+  выдача доступа           guest 401 · operator 403 · owner 403
+  удаление сотрудника      guest 401 · operator 403 · owner 403
+  настройки магазина       guest 401 · operator 403 · owner 400
+  себестоимость            guest 401 · operator 403 · owner 200
+  поиск людей              guest 401 · operator 403 · owner 200
+  остаток детали           guest 401 · operator 400 · owner 400
+  показать телефон         guest 401 · operator 200 · owner 200
+  правка детали            guest 401 · operator 400 · owner 400
+  статья                   guest 403 · operator 400 ✗ · owner 400
+  вакансия                 guest 403 · operator 403 · owner 200
+  реклама                  guest 403 · operator 403 · owner 400
+  страница сайта           guest 401 · operator 403 · owner 400
+  справочник               guest 401 · operator 403 · owner 400
+  модерация отзыва         guest 401 · operator 400 · owner 400
+
+### Выгрузка заказов
+
+  guest      401
+  operator   404
+  owner      403
+
+### Подтверждение паролем открывает закрытое
+
+  до подтверждения 403 · подтверждение 200 · после 200 · оператор 404
+  неверный пароль: 401
+
+=== ИТОГ ===
+проверок: 122 · расхождений: 8
+  !! /admin/applications · operator: ожидалось 200, получено 307
+  !! /admin/applications · owner: ожидалось 200, получено 307
+  !! /admin/tasks · operator: ожидалось 200, получено 307
+  !! /admin/tasks · owner: ожидалось 200, получено 307
+  !! /admin/candidates · owner: ожидалось 200, получено 307
+  !! /admin/reports · owner: ожидалось 200, получено 307
+  !! /admin/news · operator: ожидалось 404, получено 200
+  !! статья · operator: 400, ожидалось deny
+Учётные записи проверки: +37360***21 (владелец), +37360***22 (оператор).

@@ -1,0 +1,57 @@
+{
+ "url": "http://localhost:3010/ru",
+ "formFactor": "mobile",
+ "lighthouse": "12.8.2",
+ "fetchTime": "2026-12-08T12:55:28.836Z",
+ "categories": {
+  "performance": 81,
+  "accessibility": 96,
+  "best-practices": 96,
+  "seo": 100
+ },
+ "metrics": {
+  "first-contentful-paint": {
+   "score": 0.88,
+   "value": "1.8 s"
+  },
+  "largest-contentful-paint": {
+   "score": 0.46,
+   "value": "4.1 s"
+  },
+  "total-blocking-time": {
+   "score": 0.87,
+   "value": "220 ms"
+  },
+  "cumulative-layout-shift": {
+   "score": 1,
+   "value": "0"
+  },
+  "speed-index": {
+   "score": 0.98,
+   "value": "2.4 s"
+  }
+ },
+ "lcpElement": "div.home-carousel-slide > div.hero-banner-viewport > picture.absolute > img.object-cover",
+ "lcpPhases": [
+  {
+   "phase": "TTFB",
+   "timing": 463.6683,
+   "percent": "11%"
+  },
+  {
+   "phase": "Load Delay",
+   "timing": 216.43287490400616,
+   "percent": "5%"
+  },
+  {
+   "phase": "Load Time",
+   "timing": 63.44452233447794,
+   "percent": "2%"
+  },
+  {
+   "phase": "Render Delay",
+   "timing": 3399.461652761516,
+   "percent": "82%"
+  }
+ ]
+}

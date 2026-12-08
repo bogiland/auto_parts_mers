@@ -1,0 +1,1 @@
+P24: guest/origin rejection, RU/RO bundle, URL validation, publication, sold reminder, removal, product fallback: OK

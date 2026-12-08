@@ -1,0 +1,57 @@
+{
+ "url": "http://localhost:3010/ru/catalog/legkovye/tormoznye-diski",
+ "formFactor": "mobile",
+ "lighthouse": "12.8.2",
+ "fetchTime": "2026-12-08T12:56:05.177Z",
+ "categories": {
+  "performance": 81,
+  "accessibility": 96,
+  "best-practices": 100,
+  "seo": 100
+ },
+ "metrics": {
+  "first-contentful-paint": {
+   "score": 0.95,
+   "value": "1.6 s"
+  },
+  "largest-contentful-paint": {
+   "score": 0.37,
+   "value": "4.5 s"
+  },
+  "total-blocking-time": {
+   "score": 0.92,
+   "value": "180 ms"
+  },
+  "cumulative-layout-shift": {
+   "score": 1,
+   "value": "0"
+  },
+  "speed-index": {
+   "score": 1,
+   "value": "1.9 s"
+  }
+ },
+ "lcpElement": "article.flex > div.relative > a.absolute > img.object-contain",
+ "lcpPhases": [
+  {
+   "phase": "TTFB",
+   "timing": 469.10725,
+   "percent": "10%"
+  },
+  {
+   "phase": "Load Delay",
+   "timing": 1201.7556556327852,
+   "percent": "27%"
+  },
+  {
+   "phase": "Load Time",
+   "timing": 60.98663854267693,
+   "percent": "1%"
+  },
+  {
+   "phase": "Render Delay",
+   "timing": 2751.401205824538,
+   "percent": "61%"
+  }
+ ]
+}

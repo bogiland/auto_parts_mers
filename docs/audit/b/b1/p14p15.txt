@@ -1,0 +1,8 @@
+file:///D:/NAA/auto_parts_mers-main/web/qa/p14p15-check.mjs:69
+  const card = page.locator(`[data-case-open="${kase.id}"]`).first();
+                                                     ^
+
+TypeError: Cannot read properties of undefined (reading 'id')
+    at file:///D:/NAA/auto_parts_mers-main/web/qa/p14p15-check.mjs:69:54
+
+Node.js v25.6.1

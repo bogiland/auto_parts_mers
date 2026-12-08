@@ -1,0 +1,62 @@
+[
+ {
+  "path": "/ru",
+  "requests": 42,
+  "html": 34946,
+  "js": 178953,
+  "css": 12157,
+  "img": 260839,
+  "font": 99480,
+  "other": 0,
+  "total": 586375,
+  "thirdParty": [],
+  "oversized": [],
+  "oversizedCount": 0,
+  "biggestImages": [
+   "30K /_next/image?url=%2Fimages%2Fposts%2Fsuspension.png&w=640&q=75",
+   "27K /_next/image?url=%2Fimages%2Fproducts%2Fbrake-pads.png&w=640&q=75",
+   "24K /_next/image?url=%2Fimages%2Fposts%2Fbrake-pads.png&w=640&q=75",
+   "23K /_next/image?url=%2Fimages%2Fposts%2Foil-change.png&w=640&q=75"
+  ]
+ },
+ {
+  "path": "/ru/catalog/legkovye/tormoznye-diski",
+  "requests": 45,
+  "html": 28096,
+  "js": 181778,
+  "css": 12157,
+  "img": 1549112,
+  "font": 82488,
+  "other": 3386,
+  "total": 1857017,
+  "thirdParty": [],
+  "oversized": [],
+  "oversizedCount": 0,
+  "biggestImages": [
+   "118K /_next/image?url=%2Fuploads%2Fparts%2Ftormoznoy-disk-320-mm-mercedes-benz-e-klass-w212-2-1-14.webp&w=640&q=75",
+   "118K /_next/image?url=%2Fuploads%2Fparts%2Ftormoznoy-disk-320-mm-mercedes-benz-e-klass-w212-2-1-13.webp&w=640&q=75",
+   "118K /_next/image?url=%2Fuploads%2Fparts%2Ftormoznoy-disk-320-mm-mercedes-benz-e-klass-w212-2-1-12.webp&w=640&q=75",
+   "118K /_next/image?url=%2Fuploads%2Fparts%2Ftormoznoy-disk-320-mm-mercedes-benz-e-klass-w212-2-1-10.webp&w=640&q=75"
+  ]
+ },
+ {
+  "path": "/ru/products/antifriz-mercedes-benz-e-klass-w212-2013-7",
+  "requests": 27,
+  "html": 28577,
+  "js": 175934,
+  "css": 12157,
+  "img": 50698,
+  "font": 82488,
+  "other": 1238,
+  "total": 351092,
+  "thirdParty": [],
+  "oversized": [],
+  "oversizedCount": 0,
+  "biggestImages": [
+   "11K /_next/image?url=%2Fuploads%2Fparts%2Fantifriz-mercedes-benz-e-klass-w212-2013-1-7.webp&w=1200&q=75",
+   "10K /_next/image?url=%2Fimages%2Fbrand%2Fnaa-logo-transparent.png&w=1920&q=75",
+   "4K /_next/image?url=%2Fuploads%2Fparts%2Fantifriz-mercedes-benz-e-klass-w212-2013-1-6.webp&w=640&q=75",
+   "4K /_next/image?url=%2Fuploads%2Fparts%2Fantifriz-mercedes-benz-e-klass-w212-2013-1-4.webp&w=640&q=75"
+  ]
+ }
+]

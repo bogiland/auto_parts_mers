@@ -1,0 +1,36 @@
+ERROR:  column "nan" does not exist
+LINE 1: SELECT receipt_token FROM orders WHERE id=NaN
+                                                  ^
+node:internal/errors:998
+  const err = new Error(message);
+              ^
+
+Error: Command failed: docker exec naa-postgres psql -U naa -d naa -At -c SELECT receipt_token FROM orders WHERE id=NaN
+ERROR:  column "nan" does not exist
+LINE 1: SELECT receipt_token FROM orders WHERE id=NaN
+                                                  ^
+
+    at genericNodeError (node:internal/errors:998:15)
+    at wrappedFn (node:internal/errors:543:14)
+    at checkExecSyncError (node:child_process:925:11)
+    at execFileSync (node:child_process:961:15)
+    at sql (file:///D:/NAA/auto_parts_mers-main/web/qa/p1-receipt-life-check.mjs:10:20)
+    at file:///D:/NAA/auto_parts_mers-main/web/qa/p1-receipt-life-check.mjs:35:15
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  status: 1,
+  signal: null,
+  output: [
+    null,
+    '',
+    'ERROR:  column "nan" does not exist\n' +
+      'LINE 1: SELECT receipt_token FROM orders WHERE id=NaN\n' +
+      '                                                  ^\n'
+  ],
+  pid: 5432,
+  stdout: '',
+  stderr: 'ERROR:  column "nan" does not exist\n' +
+    'LINE 1: SELECT receipt_token FROM orders WHERE id=NaN\n' +
+    '                                                  ^\n'
+}
+
+Node.js v25.6.1
