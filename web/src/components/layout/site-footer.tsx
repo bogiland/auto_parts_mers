@@ -1,7 +1,7 @@
 import { T } from "@/components/ui/T";
 import Image from "next/image";
 import Link from "@/components/ui/LocaleLink";
-import { ChevronDown, Clock3, MapPin } from "lucide-react";
+import { ChevronDown, Clock3, MapPin, Phone } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AdSlot } from "@/components/ads/AdSlot";
@@ -20,20 +20,25 @@ const categoryLinks = [["Автозапчасти", "/catalog/legkovye"], ["Ав
 
 function FooterLinkList({ links }: { links: readonly { label: string; href: string }[] }) {
   if (!links.length) return null;
-  return <nav className="mt-3 flex flex-col gap-1">{links.map((link) => <Link className="flex min-h-11 items-center text-body text-white/60 hover:text-white" href={link.href} key={link.href}><T text={link.label} /></Link>)}</nav>;
+  return <nav className="mt-3 flex flex-col gap-1 desktop:gap-2">{links.map((link) => <Link className="flex min-h-11 items-center text-body text-white/60 hover:text-white desktop:min-h-0" href={link.href} key={link.href}><T text={link.label} /></Link>)}</nav>;
 }
 
 function MobileFooterSection({ children, title }: { children: ReactNode; title: string }) {
   return <details className="group border-b border-white/10"><summary className="flex h-12 cursor-pointer list-none items-center justify-between text-accent"><span className="text-lead font-bold">{title}</span><ChevronDown aria-hidden="true" className="transition-transform group-open:rotate-180" size={20} /></summary><div className="pb-4">{children}</div></details>;
 }
 
+/** Иконка контакта: одна ширина у всех строк, по центру первой строки текста (высота 1lh). */
+function ContactIcon({ children }: { children: ReactNode }) {
+  return <span aria-hidden="true" className="flex h-lh w-5 shrink-0 items-center justify-center">{children}</span>;
+}
+
 async function Contacts() {
   const settings = await getSettings();
   const phones = [["ПМР", settings.phones.pmr], ["Молдова", settings.phones.moldova]].filter(([, phone]) => phone);
   return <div className="mt-3 grid gap-2 text-body text-white/70" data-footer-contacts>
-    <p className="flex gap-2"><MapPin aria-hidden="true" className="shrink-0" size={18} />{settings.pickupAddress}</p>
-    <p className="flex gap-2" data-footer-hours><Clock3 aria-hidden="true" className="shrink-0" size={18} />{storeHours.full}</p>
-    {phones.map(([label, phone]) => <a className="flex min-h-11 items-center hover:text-white" href={`tel:${phone.replace(/[^\d+]/g, "")}`} key={label}><T text={label} />: {phone}</a>)}
+    <p className="flex gap-2"><ContactIcon><MapPin size={18} /></ContactIcon><span>{settings.pickupAddress}</span></p>
+    <p className="flex gap-2" data-footer-hours><ContactIcon><Clock3 size={18} /></ContactIcon><span>{storeHours.full}</span></p>
+    {phones.map(([label, phone]) => <a className="flex min-h-11 items-center gap-2 hover:text-white desktop:min-h-0 desktop:items-start" href={`tel:${phone.replace(/[^\d+]/g, "")}`} key={label}><ContactIcon><Phone size={18} /></ContactIcon><span><T text={label} />: {phone}</span></a>)}
     <div className="flex flex-wrap gap-2">
       <a className="inline-flex h-11 items-center rounded-ui bg-white/10 px-4 font-bold text-white hover:bg-white/20" data-footer-viber href={messenger.viber}>Viber</a>
       <a className="inline-flex h-11 items-center rounded-ui bg-white/10 px-4 font-bold text-white hover:bg-white/20" data-footer-telegram href={messenger.telegram} rel="noreferrer" target="_blank">Telegram</a>
@@ -61,8 +66,8 @@ export async function SiteFooter() {
       <div className="container-site"><AdSlot slot="footer" /></div>
       <div className="container-site py-8">
         <p className="max-w-3xl text-body text-white/60">Разборка автомобилей в Слободзее: б/у детали с машин-доноров и новые расходники. Доставка по ПМР и Молдове.</p>
-        <div className="mt-6 hidden grid-cols-4 gap-8 desktop:grid">
-          <section><Link aria-label="NAA.md" className="inline-flex h-11 items-center" href="/">{logo}</Link><FooterLinkList links={company} /></section>
+        <div className="mt-6 hidden grid-cols-4 gap-8 desktop:grid" data-footer-grid>
+          <section><Link aria-label="NAA.md" className="flex h-6 items-center" href="/">{logo}</Link><FooterLinkList links={company} /></section>
           <section><h2 className="text-lead font-bold text-accent"><T text="Покупателям" /></h2><FooterLinkList links={buyerLinks} /></section>
           <section><h2 className="text-lead font-bold text-accent"><T text="Категории" /></h2><FooterLinkList links={categories} /></section>
           <section><h2 className="text-lead font-bold text-accent"><T text="Контакты" /></h2><Contacts /></section>
@@ -74,9 +79,10 @@ export async function SiteFooter() {
           <MobileFooterSection title="Покупателям"><FooterLinkList links={buyerLinks} /></MobileFooterSection>
           <MobileFooterSection title="Категории"><FooterLinkList links={categories} /></MobileFooterSection>
         </div>
-        <div className="mb-4 mt-8 flex flex-col gap-2 border-t border-white/10 py-4 text-meta text-white/40 md:flex-row md:items-center md:justify-between desktop:mb-0">
+        {/* Зона нажатия служебных ссылок 48 px даёт глобальное правило `.text-meta a`, поэтому без min-h. */}
+        <div className="mb-4 mt-8 flex flex-col gap-4 border-t border-white/10 py-4 text-meta text-white/40 desktop:mb-0 desktop:flex-row desktop:items-center desktop:justify-between" data-footer-bottom>
           <span>© 2026 NAA.md</span>
-          <nav aria-label="Служебные ссылки" className="flex flex-wrap gap-4" data-footer-service>{service.map((link) => <Link className="flex min-h-11 items-center hover:text-white" href={link.href} key={link.href}><T text={link.label} /></Link>)}</nav>
+          <nav aria-label="Служебные ссылки" className="flex flex-wrap gap-4" data-footer-service>{service.map((link) => <Link className="hover:text-white" href={link.href} key={link.href}><T text={link.label} /></Link>)}</nav>
         </div>
       </div>
     </footer>
