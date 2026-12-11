@@ -1,0 +1,32 @@
+{
+ "url": "http://localhost:3021/ru/catalog/legkovye/tormoznye-diski",
+ "perf": 95,
+ "LCP": "1.7 s",
+ "FCP": "1.0 s",
+ "TBT": "260 ms",
+ "CLS": "0",
+ "lcpElement": "article.flex > div.relative > a.absolute > img.object-contain",
+ "phases": [
+  {
+   "phase": "TTFB",
+   "ms": 462
+  },
+  {
+   "phase": "Load Delay",
+   "ms": 97
+  },
+  {
+   "phase": "Load Time",
+   "ms": 121
+  },
+  {
+   "phase": "Render Delay",
+   "ms": 970
+  }
+ ],
+ "kb": {
+  "total": 458,
+  "img": 126,
+  "js": 182
+ }
+}

@@ -143,7 +143,14 @@ export function visibleMessage(error: unknown, allowed: readonly string[], fallb
  */
 const humanMessage = /^[А-Яа-яЁё0-9 ,.:;!?«»"'()\/№–—-]{4,200}$/;
 
+/**
+ * П25: своё сообщение для человека, в котором есть латиница (складской код M212A, шаблон {body}-{n}).
+ * Пропускается целиком: его пишет только наш код, текст базы так не помечается.
+ */
+export class HumanError extends Error {}
+
 export function humanOrFallback(error: unknown, fallback: string): string {
+  if (error instanceof HumanError && error.message.length <= 300) return error.message;
   const message = error instanceof Error ? error.message : "";
   return humanMessage.test(message) ? message : fallback;
 }

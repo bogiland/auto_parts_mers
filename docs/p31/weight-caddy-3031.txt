@@ -1,0 +1,62 @@
+[
+ {
+  "path": "/ru",
+  "requests": 42,
+  "html": 34334,
+  "js": 178452,
+  "css": 12091,
+  "img": 237222,
+  "font": 99356,
+  "other": 0,
+  "total": 561455,
+  "thirdParty": [],
+  "oversized": [],
+  "oversizedCount": 0,
+  "biggestImages": [
+   "15K /_next/image?url=%2Fimages%2Fposts%2Fsuspension.png&w=384&q=75",
+   "14K /uploads/parts/porshen-mercedes-benz-e-klass-w212-2012-1-400.webp",
+   "14K /uploads/parts/golovka-bloka-cilindrov-mercedes-benz-e-klass-w212-1-400.webp",
+   "14K /uploads/parts/glavnyy-tormoznoy-cilindr-mercedes-benz-e-klass-w2-1-400.webp"
+  ]
+ },
+ {
+  "path": "/ru/catalog/legkovye/tormoznye-diski",
+  "requests": 47,
+  "html": 28377,
+  "js": 185801,
+  "css": 12091,
+  "img": 211036,
+  "font": 82395,
+  "other": 0,
+  "total": 519700,
+  "thirdParty": [],
+  "oversized": [],
+  "oversizedCount": 0,
+  "biggestImages": [
+   "14K /uploads/parts/tormoznoy-disk-300-mm-mercedes-benz-e-klass-w212-2-1-13-400.webp",
+   "14K /uploads/parts/tormoznoy-disk-300-mm-mercedes-benz-e-klass-w212-2-1-12-400.webp",
+   "14K /uploads/parts/tormoznoy-disk-300-mm-mercedes-benz-e-klass-w212-2-1-11-400.webp",
+   "14K /uploads/parts/tormoznoy-disk-320-mm-mercedes-benz-e-klass-w212-2-1-14-400.webp"
+  ]
+ },
+ {
+  "path": "/ru/products/antifriz-mercedes-benz-e-klass-w212-2013-7",
+  "requests": 26,
+  "html": 27714,
+  "js": 173707,
+  "css": 12091,
+  "img": 37434,
+  "font": 82395,
+  "other": 0,
+  "total": 333341,
+  "thirdParty": [],
+  "oversized": [],
+  "oversizedCount": 0,
+  "biggestImages": [
+   "11K /_next/image?url=%2Fimages%2Fbrand%2Fnaa-logo-transparent.png&w=640&q=75",
+   "11K /_next/image?url=%2Fuploads%2Fparts%2Fantifriz-mercedes-benz-e-klass-w212-2013-1-7.webp&w=1200&q=75",
+   "2K /uploads/parts/antifriz-mercedes-benz-e-klass-w212-2013-1-6-400.webp",
+   "2K /uploads/parts/antifriz-mercedes-benz-e-klass-w212-2013-1-4-400.webp"
+  ]
+ }
+]

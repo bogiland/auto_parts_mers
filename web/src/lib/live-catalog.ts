@@ -58,6 +58,7 @@ export function mapStoreProduct(part: PartRow, rate: number | null, summary?: { 
     id: part.id,
     slug: part.slug || undefined,
     sku: part.sku || part.id,
+    stockCode: part.publicCode || undefined,
     oem: part.oem || undefined,
     name: part.nameRu,
     nameRo: part.nameRo || undefined,

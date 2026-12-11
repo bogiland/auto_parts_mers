@@ -6,12 +6,13 @@
 import { chromium } from "playwright";
 import sharp from "sharp";
 
-const BASE = "http://localhost:3000";
+// П31: публичные формы (заявка, заказ) отвечают на проверку «не робот» — раньше без ответа их поля
+// не проверялись. Детали с меткой после осмотра снимаются с витрины, чтобы не висеть в «Новых поступлениях».
+import { BASE, OWNER, SECRET, database, human, humanMode, mask, mustHave, qaProduct } from "./lib/qa-kit.mjs";
 const ORIGIN = BASE;
-const OWNER = "+37360900021";
-const SECRET = process.env.NAA_QA_PASSWORD ?? "proverka-p2-2026-stroka";
 const TAG = `xss${Date.now().toString(36)}`;
-const mask = (value) => String(value).replace(/^(\+\d{5})\d+(\d{2})$/, "$1***$2");
+const { db, q } = await database();
+const PRODUCT = await qaProduct(q);
 
 /** Восемь способов протащить скрипт через текстовое поле. */
 const payloads = [
@@ -80,10 +81,11 @@ for (const [index, payload] of payloads.entries()) {
   if (part.status === 200) { created.parts.push((await part.json())?.id); written++; } else refused++;
 
   // Заявка эксперту: имя детали и машина уходят в админку и в Telegram-уведомление.
+  const inquiryIp = `198.51.100.${30 + index}`;
   const inquiry = await call(null, "/api/inquiries", {
     method: "POST",
-    headers: { "x-forwarded-for": `198.51.100.${30 + index}` },
-    body: JSON.stringify({ phone: `+3736090${String(3000 + index).slice(-4)}`, part: `${TAG}I${index} ${payload}`, vehicle: payload, source: "expert" }),
+    headers: { "x-forwarded-for": inquiryIp },
+    body: JSON.stringify({ phone: `+3736090${String(3000 + index).slice(-4)}`, part: `${TAG}I${index} ${payload}`, vehicle: payload, source: "expert", agreed: true, ...(await human(null, inquiryIp)) }),
   });
   if (inquiry.status === 201) { created.inquiries.push((await inquiry.json()).id); written++; } else refused++;
 }
@@ -92,20 +94,26 @@ for (const [index, payload] of payloads.entries()) {
 for (const [index, payload] of payloads.entries()) {
   const buyer = jar();
   const ip = `198.51.100.${60 + index}`;
-  await call(buyer, "/checkout", {}, ip);
+  await call(buyer, "/ru/checkout", {}, ip);
   const res = await call(buyer, "/api/orders", {
     method: "POST",
     body: JSON.stringify({
       key: crypto.randomUUID(), name: `${TAG}O${index} ${payload}`, phone: `+3736090${String(4000 + index).slice(-4)}`,
       contactMethod: "call", deliveryMethod: "delivery", address: `${payload} Слободзея`, paymentMethod: "receipt",
-      comment: payload, agreed: true, restrictedAgreed: true, items: [{ id: "demo-part-49", quantity: 1 }],
+      comment: payload, agreed: true, restrictedAgreed: true, items: [{ id: PRODUCT, quantity: 1 }],
+      ...(await human(buyer, ip)),
     }),
   }, ip);
   if (res.status === 201) { created.orders.push((await res.json()).number); written++; } else refused++;
 }
 
+// Действие add-product отвечает только { ok }: id деталей берём из базы по метке.
+created.parts = (await q("SELECT id FROM catalog_products WHERE name LIKE $1 ORDER BY id", [`${TAG}P%`])).map((row) => row.id);
+mustHave(created.parts.length, "деталь с нагрузкой");
 console.log(`Заведено записей: ${written}, отклонено: ${refused}`);
 console.log(`Детали: ${created.parts.length}, бренды: ${created.brands.length}, заявки: ${created.inquiries.length}, заказы: ${created.orders.length}`);
+mustHave(created.inquiries.length, "заявка эксперту с нагрузкой");
+mustHave(created.orders.length, "заказ с нагрузкой");
 
 /* ---------- 2. Открываем страницы браузером ---------- */
 const browser = await chromium.launch({ channel: "chrome" });
@@ -142,10 +150,10 @@ async function inspect(path, label) {
 }
 
 console.log("\n### Витрина\n");
-await inspect(`/search?q=${encodeURIComponent(TAG)}`, "поиск по метке");
-await inspect("/catalog/legkovye", "каталог");
-await inspect("/", "главная");
-for (const id of created.parts.slice(0, 3)) if (id) await inspect(`/products/${id}`, "карточка детали");
+await inspect(`/ru/search?q=${encodeURIComponent(TAG)}`, "поиск по метке");
+await inspect("/ru/catalog/legkovye", "каталог");
+await inspect("/ru", "главная");
+for (const id of created.parts.slice(0, 3)) if (id) await inspect(`/ru/products/${id}`, "карточка детали");
 
 console.log("\n### Админка\n");
 for (const [path, label] of [
@@ -178,8 +186,17 @@ console.log("\n### Выгрузка\n");
 
 await browser.close();
 
+// Детали с нагрузкой снимаются с витрины штатным действием: проверка своё сделала,
+// а покупатель не должен видеть их в «Новых поступлениях» (так было после Б3).
+let hidden = 0;
+for (const id of created.parts) if (id && (await call(owner, "/api/staff/parts", { method: "POST", body: JSON.stringify({ action: "part-hidden", id, hidden: true }) })).status === 200) hidden++;
+await q("UPDATE catalog_products SET demo_tag='p31-qa-xss' WHERE name LIKE $1", [`${TAG}%`]);
+console.log(`Деталей с нагрузкой снято с витрины: ${hidden} из ${created.parts.length}`);
+
 console.log(`\n=== ИТОГ ===\nполей × вариантов: ${payloads.length} вариантов на каждое из полей (бренд, деталь, заявка, заказ — имя, адрес, комментарий, место, что входит, применимость)`);
 console.log(`страниц проверено: ${visited} · выполнений скрипта: ${problems.length}`);
 for (const line of problems) console.log("  !! " + line);
 console.log(`Записи помечены «${TAG}» — по этой метке они находятся для отката в П9.`);
+console.log(`Проверка «не робот»: ${humanMode()}`);
+await db.end();
 process.exitCode = problems.length ? 1 : 0;

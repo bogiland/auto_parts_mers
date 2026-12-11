@@ -5,7 +5,9 @@ import {audit,type Staff} from '@/lib/staff-db';
 import {saveImage,slugify} from '@/lib/reference-db';
 import {donorById} from '@/lib/parts-db';
 import {notePublishProblems} from '@/lib/donor-notes';
-export const topics=['Разбор машины','Как выбрать деталь','Ремонт и советы','Новости магазина'] as const;
+// П31: «Статья» — тема по умолчанию. Три подписанных фото донора требуются только для темы «Разбор машины».
+export const topics=['Разбор машины','Как выбрать деталь','Ремонт и советы','Новости магазина','Статья'] as const;
+export const defaultTopic='Статья';
 export type Article={id:number;slug:string;title_ru:string;title_ro:string;body_ru:string;body_ro:string;image:string;inline_image:string;inline_caption:string;topic:string;published:boolean;published_at:string;updated_at?:string;product_ids:string[];donor_id:string|null};
 /** П22: заметка о доноре — статья темы «Разбор машины» с привязанной машиной. Её может вести и оператор. */
 export const isDonorNote=(a:Pick<Article,'topic'|'donor_id'>)=>a.topic==='Разбор машины'&&Boolean(a.donor_id);

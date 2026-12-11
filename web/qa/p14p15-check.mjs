@@ -13,6 +13,7 @@ import { chromium } from "playwright";
 import pg from "pg";
 import sharp from "sharp";
 import "../scripts/env.mjs";
+import { human, humanMode } from "./lib/qa-kit.mjs";
 
 const BASE = process.argv.slice(2).find((arg) => arg.startsWith("http")) ?? "http://localhost:3002";
 const SECRET = process.env.NAA_QA_PASSWORD ?? "proverka-p2-2026-stroka";
@@ -54,14 +55,17 @@ const photo = async (hue) => ({ name: `qa-${hue}.jpg`, mimeType: "image/jpeg", b
 
 /* ======================= П14 ======================= */
 const product = `${tag}-mirror`;
-await q("INSERT INTO catalog_products(id,name,sku,price_mdl,stock,price_mode,demo_tag,created_at,slug) VALUES($1,'Зеркало проверочное П14','P14-QA-1',700,5,'fixed','p12-qa',now()::text,$1)", [product]);
+await q("INSERT INTO catalog_products(id,name,sku,price_mdl,stock,price_mode,demo_tag,created_at,slug) VALUES($1,'Зеркало проверочное П14','P14-QA-1',700,5,'fixed','p12-qa','2020-01-01T00:00:00.000Z',$1)", [product]);
 const owner = await staffPage(OWNER);
 
 // 1. Заявка с сайта → обращение → предложение → заказ → выдача.
 {
   const phone = `+3737790${String(Date.now()).slice(-4)}`;
-  const res = await fetch(`${BASE}/api/inquiries`, { method: "POST", headers: { Origin: BASE, "Content-Type": "application/json", "x-forwarded-for": `203.0.113.${logins % 200}` }, body: JSON.stringify({ phone, productId: product, vehicle: "W212", source: "catalog" }) });
+  const ip14 = `203.0.113.${logins % 200}`;
+  const res = await fetch(`${BASE}/api/inquiries`, { method: "POST", headers: { Origin: BASE, "Content-Type": "application/json", "x-forwarded-for": ip14 }, body: JSON.stringify({ agreed: true, ...(await human(null, ip14)), phone, productId: product, vehicle: "W212", source: "catalog" }) });
   const inquiry = await res.json();
+  // П31: без ответа «не робот» заявка не создаётся — тогда прогон падает здесь, а не дальше «по пути».
+  if (res.status !== 201) throw new Error(`Заявка с сайта не создана: ${res.status} ${inquiry.message ?? ""}`);
   const [kase] = await q("SELECT id, product_ids, source, stage FROM crm_cases WHERE inquiry_id=$1", [inquiry.id]);
   const { page, errors } = owner;
   await page.goto(`${BASE}/admin/requests`, { waitUntil: "networkidle" });
@@ -330,5 +334,5 @@ await q("UPDATE donors SET visible=0 WHERE id=$1", [donorId]);
 await browser.close();
 await db.end();
 const failed = results.filter((item) => item.hits > 0);
-console.log(`\nИтого: ${results.length - failed.length}/${results.length} проверок без проблем.`);
+console.log(`\nИтого: ${results.length - failed.length}/${results.length} проверок без проблем. Проверка «не робот»: ${humanMode()}.`);
 process.exit(failed.length ? 1 : 0);

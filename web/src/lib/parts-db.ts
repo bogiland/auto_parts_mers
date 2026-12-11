@@ -13,6 +13,9 @@ import { AttrError, cleanAttrs, cleanCrossNumbers, nameHint, templatesFor, type 
 import { categoryPath, listAttrTemplates } from "@/lib/attributes-db";
 import { isDemoTag, notDemo, showDemo } from "@/lib/demo";
 import { priceFromMoneyInput } from "@/lib/money-db";
+import { codeBody, defaultStockCodeTemplate, fillTemplate, normalizeStockCode, stockCodeProblem, yardLabel } from "@/lib/stock-code";
+import { getSettings } from "@/lib/checkout-db";
+import { HumanError } from "@/lib/http";
 
 type Row = Record<string, string | number | null>;
 export type PartDbRow = Row;
@@ -52,6 +55,8 @@ export type Donor = {
   mileage: number | null; note: string; photos: Photo[]; visible: boolean; parts: number; createdAt: string;
   /** П22: причина разборки (ДТП, мотор, гниль) — для заметки о доноре. Необязательная. */
   dismantleReason: string;
+  /** П25: номер машины на площадке, выдаётся при заведении («07»). */
+  yardNo: number | null;
 };
 
 export function donorTitle(donor: Pick<Donor, "make" | "model" | "generation" | "year">) {
@@ -66,6 +71,7 @@ function toDonor(row: Row): Donor {
     mileage: row.mileage === null ? null : Number(row.mileage), note: String(row.note), photos: parsePhotos(row.photos_json),
     visible: Number(row.visible) === 1, parts: Number(row.parts ?? 0), createdAt: String(row.created_at),
     dismantleReason: String(row.dismantle_reason ?? ""),
+    yardNo: row.yard_no === null || row.yard_no === undefined ? null : Number(row.yard_no),
   };
 }
 
@@ -112,8 +118,11 @@ return (await transaction(async () => {
     return id;
   }
   const created = newId("donor");
-  (await legacyQuery.run<Row>("INSERT INTO donors(id,make_id,model_id,generation_id,make,model,generation,year,engine,mileage,note,photos_json,visible,dismantle_reason,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [created, ...fields, now()]));
-  (await audit(actor, "Новый донор", `${created}: ${make} ${model} ${year ?? ""}`.trim()));
+  // П25: номер на площадке — следующий по порядку. Замок, чтобы два одновременных донора не получили один номер.
+  await one("SELECT pg_advisory_xact_lock(225025)");
+  const yardNo = Number((await one<{ n: number }>("SELECT COALESCE(MAX(yard_no), 0) + 1 AS n FROM donors"))?.n ?? 1);
+  (await legacyQuery.run<Row>("INSERT INTO donors(id,make_id,model_id,generation_id,make,model,generation,year,engine,mileage,note,photos_json,visible,dismantle_reason,created_at,yard_no) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [created, ...fields, now(), yardNo]));
+  (await audit(actor, "Новый донор", `${created}: ${make} ${model} ${year ?? ""}, № на площадке ${yardLabel(yardNo)}`.trim()));
   return created;
 
 }));
@@ -179,7 +188,10 @@ return (await transaction(async () => {
 /* ---------- Детали ---------- */
 
 export type PartRow = {
-  id: string; sku: string; oem: string; nameRu: string; nameRo: string; slug: string;
+  /** П25: stockCode — складской код (W212-07-015), его видят люди; sku NAA-000123 — внутренний. */
+  id: string; sku: string; stockCode: string;
+  /** Код для витрины: пусто, если в настройках «Показывать код на сайте» выключено. */
+  publicCode: string; oem: string; nameRu: string; nameRo: string; slug: string;
   priceMdl: number | null; priceMode: string; stock: number; condition: string; location: string;
   donorId: string | null; donorTitle: string; brandId: string | null; brandName: string; categoryId: string | null; partTypeId: string | null;
   side: string; position: string; includes: string; applicability: string;
@@ -196,7 +208,7 @@ export type PartRow = {
 
 export function toPart(row: Row): PartRow {
   return {
-    id: String(row.id), sku: String(row.sku ?? ""), oem: String(row.oem_number ?? ""), nameRu: String(row.name), nameRo: String(row.name_ro ?? ""),
+    id: String(row.id), sku: String(row.sku ?? ""), stockCode: String(row.stock_code ?? ""), publicCode: String(row.public_code ?? ""), oem: String(row.oem_number ?? ""), nameRu: String(row.name), nameRo: String(row.name_ro ?? ""),
     slug: String(row.slug ?? ""), priceMdl: row.price_mdl === null ? null : Number(row.price_mdl),
     priceMode: String(row.price_mode), stock: Number(row.stock), condition: String(row.condition ?? ""),
     location: String(row.location ?? ""), donorId: (row.donor_id as string | null) ?? null,
@@ -231,7 +243,9 @@ export const partFrom = `FROM catalog_products p LEFT JOIN ref_brands b ON b.id 
 export const donorTitleSql = `CASE WHEN d2.id IS NULL THEN '' ELSE trim(d2.make || ' ' || d2.model || ' ' || d2.generation || ' ' || COALESCE(d2.year::text,'')) END`;
 export const partColumns = `p.*, b.name AS brand_name, ${donorTitleSql} AS donor_title,
   d2.make AS donor_make, d2.model AS donor_model, d2.generation AS donor_generation, d2.year AS donor_year, d2.engine AS donor_engine,
-  t.name_ru AS type_name, t.return_restricted AS type_return, t.consumable AS type_consumable`;
+  t.name_ru AS type_name, t.return_restricted AS type_return, t.consumable AS type_consumable,
+  CASE WHEN EXISTS (SELECT 1 FROM settings WHERE id = 1 AND value ~ '"showOnSite"[[:space:]]*:[[:space:]]*false') THEN '' ELSE COALESCE(p.stock_code, '') END AS public_code`;
+// ↑ Текстом, без value::jsonb: битая строка настроек не должна ронять все запросы деталей (как и в loadSettings).
 const partSelect = `SELECT ${partColumns} ${partFrom}`;
 
 export type PartFilter = "all" | "no_photo" | "no_price" | "no_ro" | "no_stock" | "stale" | "to_fill" | "illiquid" | "consumables_out";
@@ -265,7 +279,7 @@ export async function partFilterCounts(): Promise<Record<PartFilter, number>> {
 }
 
 /** Строка списка деталей: только то, что видно в строке, и миниатюра. Остальное — при открытии детали. */
-export type PartListRow = { id: string; sku: string; nameRu: string; priceMdl: number | null; priceMode: string; stock: number; condition: string; location: string; donorTitle: string; hidden: boolean; photo: string | null };
+export type PartListRow = { id: string; sku: string; stockCode: string; nameRu: string; priceMdl: number | null; priceMode: string; stock: number; condition: string; location: string; donorTitle: string; hidden: boolean; photo: string | null };
 
 /**
  * П11: страница списка деталей. Поиск и фильтр — в SQL до LIMIT, поэтому находится любая деталь склада,
@@ -276,19 +290,25 @@ export async function listPartsPage({ filter = "all", query = "", page = 1, page
   const conditions: string[] = [];
   if (filter in partFilterSql) conditions.push(partFilterSql[filter as Exclude<PartFilter, "all">]);
   const text = query.trim().toLowerCase().slice(0, 100);
-  if (text) { values.push(text); conditions.push(`strpos(lower(concat_ws(' ', p.sku, p.oem_number, p.name, p.name_ro, ${donorTitleSql}, p.location)), $${values.length}) > 0`); }
+  // П25: складской код ищется как есть и без дефисов («w21207015»); точное совпадение кода — первой строкой.
+  let exactFirst = "";
+  if (text) {
+    values.push(text, normalizeStockCode(text));
+    conditions.push(`(strpos(lower(concat_ws(' ', p.sku, p.stock_code, p.oem_number, p.name, p.name_ro, ${donorTitleSql}, p.location)), $${values.length - 1}) > 0 OR strpos(replace(COALESCE(p.stock_code, ''), '-', ''), replace($${values.length}, '-', '')) > 0)`);
+    exactFirst = `(upper(COALESCE(p.stock_code, '')) = $${values.length}) DESC, `;
+  }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const size = Math.max(10, Math.min(pageSize, 100));
   const total = Number((await one<{ n: number }>(`SELECT COUNT(*)::int AS n FROM catalog_products p LEFT JOIN donors d2 ON d2.id = p.donor_id ${where}`, values))?.n ?? 0);
   const pages = Math.max(1, Math.ceil(total / size));
   const current = Math.min(Math.max(1, Math.floor(page) || 1), pages);
-  const rows = await many<Row>(`SELECT p.id, p.sku, p.name, p.price_mdl, p.price_mode, p.stock, p.condition, p.location, p.hidden, p.photos_json, ${donorTitleSql} AS donor_title
+  const rows = await many<Row>(`SELECT p.id, p.sku, p.stock_code, p.name, p.price_mdl, p.price_mode, p.stock, p.condition, p.location, p.hidden, p.photos_json, ${donorTitleSql} AS donor_title
     FROM catalog_products p LEFT JOIN donors d2 ON d2.id = p.donor_id ${where}
-    ORDER BY COALESCE(p.created_at, '') DESC, p.name LIMIT ${size} OFFSET ${(current - 1) * size}`, values);
+    ORDER BY ${exactFirst}COALESCE(p.created_at, '') DESC, p.name LIMIT ${size} OFFSET ${(current - 1) * size}`, values);
   const list: PartListRow[] = rows.map((row) => {
     const photo = parsePhotos(row.photos_json)[0];
     return {
-      id: String(row.id), sku: String(row.sku ?? ""), nameRu: String(row.name), priceMdl: row.price_mdl === null ? null : Number(row.price_mdl),
+      id: String(row.id), sku: String(row.sku ?? ""), stockCode: String(row.stock_code ?? ""), nameRu: String(row.name), priceMdl: row.price_mdl === null ? null : Number(row.price_mdl),
       priceMode: String(row.price_mode ?? "fixed"), stock: Number(row.stock ?? 0), condition: String(row.condition ?? ""), location: String(row.location ?? ""),
       donorTitle: String(row.donor_title ?? ""), hidden: Number(row.hidden) === 1, photo: photo ? photo.thumb || photo.preview || photo.src : null,
     };
@@ -301,7 +321,7 @@ export async function listParts(filter: PartFilter = "all", query = ""): Promise
   const stale = Date.now() - 90 * 24 * 60 * 60 * 1000;
   const text = query.trim().toLowerCase();
   return rows.filter((part) => {
-    if (text && !`${part.sku} ${part.oem} ${part.nameRu} ${part.nameRo} ${part.donorTitle} ${part.location}`.toLowerCase().includes(text)) return false;
+    if (text && !`${part.sku} ${part.stockCode} ${part.oem} ${part.nameRu} ${part.nameRo} ${part.donorTitle} ${part.location}`.toLowerCase().includes(text)) return false;
     if (filter === "no_photo") return !part.photos.length;
     if (filter === "no_price") return part.priceMode !== "fixed" || part.priceMdl === null;
     if (filter === "no_ro") return !part.nameRo;
@@ -362,7 +382,44 @@ export async function findDuplicate(donorId: string, partTypeId: string, side: s
   return row ? toPart(row) : null;
 }
 
-export type NewPartResult = { id: string; sku: string; name: string; slug: string; donorId: string | null };
+export type NewPartResult = { id: string; sku: string; stockCode: string; name: string; slug: string; donorId: string | null };
+
+/* ---------- П25: складской код ---------- */
+
+export type StockCodeSettings = { template: string; showOnSite: boolean };
+export async function stockCodeSettings(): Promise<StockCodeSettings> {
+  const stored = (await getSettings() as { stockCode?: Partial<StockCodeSettings> }).stockCode ?? {};
+  return { template: stored.template || defaultStockCodeTemplate, showOnSite: stored.showOnSite !== false };
+}
+
+/** Деталь с этим кодом (без учёта регистра), кроме самой себя. Для предупреждения со ссылкой. */
+export async function stockCodeOwner(code: string, exceptId = "") {
+  const value = normalizeStockCode(code);
+  if (!value) return null;
+  return one<{ id: string; name: string; stock_code: string }>("SELECT id, name, stock_code FROM catalog_products WHERE upper(stock_code) = $1 AND id <> $2 LIMIT 1", [value, exceptId]);
+}
+
+/** Свой код (проверенный и свободный) или следующий по шаблону для этого донора. */
+async function resolveStockCode(raw: unknown, donor: Donor | null, exceptId = ""): Promise<string> {
+  const own = normalizeStockCode(typeof raw === "string" ? raw : "");
+  if (own) {
+    const problem = stockCodeProblem(own);
+    if (problem) throw new HumanError(problem);
+    const taken = await stockCodeOwner(own, exceptId);
+    if (taken) throw new HumanError(`Код ${own} уже у детали «${taken.name}». Введите другой или оставьте поле пустым — код создастся сам.`);
+    return own;
+  }
+  // Замок на время подбора: две детали одного донора, сохранённые одновременно, не получат один номер.
+  await one("SELECT pg_advisory_xact_lock(225026)");
+  const { template } = await stockCodeSettings();
+  const body = codeBody(donor), yard = donor ? yardLabel(donor.yardNo) : "00";
+  let n = Number((await one<{ n: number }>("SELECT COUNT(*)::int + 1 AS n FROM catalog_products WHERE stock_code IS NOT NULL AND donor_id IS NOT DISTINCT FROM $1", [donor?.id ?? null]))?.n ?? 1);
+  for (;;) {
+    const candidate = fillTemplate(template, { body, donor: yard, n });
+    if (!(await stockCodeOwner(candidate, exceptId))) return candidate;
+    n += 1;
+  }
+}
 
 /**
  * Новая деталь. Обязательных полей четыре — их вносит отец с телефона за минуту:
@@ -420,18 +477,19 @@ return (await transaction(async () => {
   const photos = JSON.stringify(await normalizePhotos(input.photos, 10, { name: nameRu, oem }));
 
   const id = `part-${randomBytes(8).toString("hex")}`;
+  const stockCode = await resolveStockCode(input.stockCode, donor, id);
   const sku = (await nextSku());
   // П19: адрес из названия и OEM, как у пересчитанных scripts/seo-slugs.mjs.
   const slug = (await uniqueSlug(productSlugBase(nameRu, oem)));
   await legacyQuery.run<Row>(`INSERT INTO catalog_products
     (id,name,name_ro,slug,sku,oem_number,price_mdl,stock,price_mode,return_restricted,product_type,category_id,part_type_id,model_id,
-     donor_id,brand_id,condition,location,side,position,includes,applicability,photos_json,hidden,created_at,attrs,cross_numbers,condition_note)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)`, [id, nameRu, nameRo, slug, sku, oem || null, price, stock, onRequest ? "on_request" : "fixed", returnRestricted, type.nameRu, categoryId, typeId, donor?.modelId ?? null, donorId, brandId, condition || null, location, side, position, includes, applicability, photos, now(), JSON.stringify(attrs), JSON.stringify(crossNumbers), conditionNote]);
+     donor_id,brand_id,condition,location,side,position,includes,applicability,photos_json,hidden,created_at,attrs,cross_numbers,condition_note,stock_code)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)`, [id, nameRu, nameRo, slug, sku, oem || null, price, stock, onRequest ? "on_request" : "fixed", returnRestricted, type.nameRu, categoryId, typeId, donor?.modelId ?? null, donorId, brandId, condition || null, location, side, position, includes, applicability, photos, now(), JSON.stringify(attrs), JSON.stringify(crossNumbers), conditionNote, stockCode]);
   // Сегодня предложение одно — свой склад. Таблица предложений позволит позже добавить поставщиков.
   await legacyQuery.run<Row>("INSERT INTO part_offers(id,product_id,supplier,supplier_name,price_mdl,stock,lead_days,created_at) VALUES(?,?,'own','Свой склад',?,?,0,?)", [newId("offer"), id, price, stock, now()]);
   await recordPrice(actor, id, priced);
-  await audit(actor, "Добавление детали", `${sku} ${id}: ${nameRu}${priced && priced.currency !== "RUB" ? ` · ${priced.amount} ${priced.currency} по ${priced.rate}` : ""}`);
-  return { id, sku, name: nameRu, slug, donorId };
+  await audit(actor, "Добавление детали", `${stockCode} (${sku}) ${id}: ${nameRu}${priced && priced.currency !== "RUB" ? ` · ${priced.amount} ${priced.currency} по ${priced.rate}` : ""}`);
+  return { id, sku, stockCode, name: nameRu, slug, donorId };
 }));
 }
 
@@ -460,6 +518,10 @@ return (await transaction(async () => {
   } catch (error) { if (error instanceof AttrError) throw new Error(error.message); throw error; }
   const includes = input.includes === undefined ? before.includes : text(input.includes, 300, "Что входит");
   const applicability = input.applicability === undefined ? before.applicability : text(input.applicability, 300, "Применимость");
+  // П25: код меняется, только если прислали непустой и другой. Пустое поле код не стирает.
+  const wantedCode = typeof input.stockCode === "string" ? normalizeStockCode(input.stockCode) : "";
+  const stockCode = wantedCode && wantedCode !== normalizeStockCode(before.stockCode) ? await resolveStockCode(wantedCode, null, id) : before.stockCode || await resolveStockCode("", before.donorId ? await donorById(before.donorId) : null, id);
+  if (stockCode !== before.stockCode) await one("UPDATE catalog_products SET stock_code=$2 WHERE id=$1 RETURNING id", [id, stockCode]);
   // Адрес страницы и артикул остаются прежними даже после переименования.
   (await legacyQuery.run<Row>("UPDATE catalog_products SET name=?,name_ro=?,price_mdl=?,price_mode=?,stock=?,condition=?,location=?,includes=?,applicability=?,brand_id=?,oem_number=?,condition_note=?,attrs=?,cross_numbers=? WHERE id=?", [nameRu, nameRo, price, onRequest ? "on_request" : "fixed", stock, condition, location, includes, applicability, brandId, oem || null, conditionNote, JSON.stringify(attrs), JSON.stringify(crossNumbers), id]));
   (await legacyQuery.run<Row>("UPDATE part_offers SET price_mdl=?,stock=? WHERE product_id=? AND supplier='own'", [price, stock, id]));
@@ -469,9 +531,27 @@ return (await transaction(async () => {
     const cost = input.cost === "" || input.cost === null ? null : integer(input.cost, "Себестоимость", 0, 10_000_000);
     await one("UPDATE catalog_products SET cost_mdl=$2 WHERE id=$1 RETURNING id", [id, cost]);
   }
-  (await audit(actor, "Правка детали", `${before.sku || id}: ${nameRu}`));
+  (await audit(actor, "Правка детали", `${before.sku || id}: ${nameRu}${stockCode !== before.stockCode ? ` · код ${before.stockCode || "—"} → ${stockCode}` : ""}`));
 
 }));
+}
+
+/** П25: «Где лежит» со страницы детали по QR — меняется только место, остальные поля не трогаются. */
+export async function setPartLocation(actor: Staff, id: string, value: unknown) {
+  const location = text(value, 60, "Место на складе");
+  const before = await one<{ location: string | null; stock_code: string | null }>("SELECT location, stock_code FROM catalog_products WHERE id=$1", [id]);
+  if (!before) throw new Error("Деталь не найдена.");
+  await one("UPDATE catalog_products SET location=$2 WHERE id=$1 RETURNING id", [id, location]);
+  await audit(actor, "Место детали", `${before.stock_code ?? id}: ${before.location || "—"} → ${location || "—"}`);
+  return location;
+}
+
+/** П25: детали для печати бирок — по списку id или все детали донора, в порядке кода. */
+export async function labelParts({ ids = [], donorId = "" }: { ids?: string[]; donorId?: string }): Promise<(PartRow & { yardNo: number | null })[]> {
+  const list = ids.filter((id) => typeof id === "string" && id.length <= 80).slice(0, 300);
+  if (!list.length && !donorId) return [];
+  const rows = await many<Row>(`SELECT ${partColumns}, d2.yard_no ${partFrom} WHERE ${donorId ? "p.donor_id = $1" : "p.id = ANY($1::text[])"} ORDER BY p.stock_code NULLS LAST, p.name LIMIT 300`, [donorId || list]);
+  return rows.map((row) => ({ ...toPart(row), yardNo: row.yard_no === null || row.yard_no === undefined ? null : Number(row.yard_no) }));
 }
 
 export async function setPartHidden(actor: Staff, id: string, hidden: boolean) {

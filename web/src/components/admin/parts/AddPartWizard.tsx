@@ -22,6 +22,7 @@ import { AttributeFields, fieldsFor, type AttrDraft, type CategoryRef } from "./
 import { clearDraft, readDraftFields, readDraftPhotos, rememberBrand, writeDraftFields, writeDraftPhotos, type WizardDraft, type WizardPhoto } from "./wizard/draft";
 import { DonorPicker, PhotoPicker, donorLabel, type WizardDonor } from "./wizard/PhotoStep";
 import { BrandList, TypeTiles } from "./wizard/ChoiceSteps";
+import { StockCodeField } from "./wizard/StockCodeField";
 
 type Category = { id: string; nameRu: string; depth: number };
 type Hint = { count: number; min: number; max: number; median: number } | null;
@@ -40,7 +41,7 @@ function blank(keep: Partial<WizardDraft> = {}): WizardDraft {
   return {
     step: 0, donorId: "", typeId: "", brandId: "", money: emptyMoney(), onRequest: false, side: "", position: "", condition: "",
     oem: "", stock: "1", location: "", nameRu: "", nameRo: "", categoryId: "", categoryTouched: false, applicability: "", includes: "",
-    conditionNote: "", crossText: "", attrs: {}, savedAt: 0, ...keep,
+    conditionNote: "", crossText: "", attrs: {}, savedAt: 0, stockCode: "", ...keep,
   };
 }
 
@@ -62,7 +63,7 @@ export function AddPartWizard({ donors, types, categories, makes, locations, typ
   const [hint, setHint] = useState<Hint>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState<{ id: string; sku: string; name: string; priceLine: string } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; sku: string; stockCode: string; name: string; priceLine: string } | null>(null);
   const startedAt = useRef(0);
 
   // Черновик и последнее место на складе читаются после первой отрисовки: на сервере хранилища нет.
@@ -147,13 +148,13 @@ export function AddPartWizard({ donors, types, categories, makes, locations, typ
     if (missing.length) { setError(`Не хватает: ${missing.join(", ")}.`); return; }
     setBusy(true); setError("");
     try {
-      const data = await staffCall<{ id: string; sku: string; name: string }>("parts", {
+      const data = await staffCall<{ id: string; sku: string; stockCode: string; name: string }>("parts", {
         action: "add-part", partTypeId: draft.typeId, side: draft.side, position: draft.position, donorId: draft.donorId, condition: draft.condition,
         money: draft.onRequest ? undefined : draft.money, priceOnRequest: draft.onRequest, stock: draft.stock, location: draft.location,
         // Название и категория уходят, только если их поправили руками: иначе сервер ставит их из типа.
         nameRu: draft.nameRu, nameRo: draft.nameRo, categoryId: draft.categoryTouched ? draft.categoryId : "",
         includes: draft.includes, applicability: draft.applicability, brandId: draft.brandId, oem: draft.oem, attrs: draft.attrs,
-        crossNumbers: draft.crossText, conditionNote: draft.conditionNote,
+        crossNumbers: draft.crossText, conditionNote: draft.conditionNote, stockCode: draft.stockCode ?? "",
         photos: photos.map((photo) => ({ src: photo.src, preview: "", closeup: photo.closeup })),
       });
       try { window.localStorage.setItem("naa-admin-location", draft.location); } catch { /* хранилище недоступно */ }
@@ -182,8 +183,10 @@ export function AddPartWizard({ donors, types, categories, makes, locations, typ
     <section aria-label="Деталь сохранена" className="admin-detail" data-part-saved={saved.id} role="dialog">
       <header><h2>Деталь сохранена</h2><button aria-label="Закрыть" onClick={onClose} type="button"><X size={22} /></button></header>
       <p className="admin-success" data-saved-name>{saved.name}</p>
-      <p className="admin-muted">Артикул {saved.sku} — выдан сам и больше не изменится. Цена: {saved.priceLine}.</p>
+      <p className="admin-success" data-saved-code>Код на складе: <strong>{saved.stockCode}</strong></p>
+      <p className="admin-muted">Цена: {saved.priceLine}.</p>
       <div className="admin-image-actions">
+        <a className="admin-button admin-big-button" data-print-label href={`/admin/labels?ids=${encodeURIComponent(saved.id)}`} rel="noreferrer" target="_blank">Печать бирки</a>
         {draft.donorId && <button className="admin-button admin-big-button" data-again onClick={again} type="button"><Plus size={18} />Ещё с этого донора</button>}
         <button className="admin-ghost-button" data-again-new onClick={() => { again(); setDraft((current) => ({ ...current, donorId: "", step: 0 })); }} type="button">Новая деталь</button>
         <Link className="admin-ghost-button" href={`/products/${saved.id}`} target="_blank">Открыть на сайте</Link>
@@ -216,6 +219,7 @@ export function AddPartWizard({ donors, types, categories, makes, locations, typ
           ? <p className="admin-muted" data-price-hint>Такие продавали: {hint.count} шт., от {rub(hint.min)} до {rub(hint.max)}, обычно {rub(hint.median)}. <button className="admin-link-button" onClick={() => update({ money: { amount: String(hint.median), currency: "RUB", rate: "" }, onRequest: false })} type="button">Поставить {rub(hint.median)}</button></p>
           : draft.typeId ? <p className="admin-muted" data-price-hint>Продаж такого типа ещё не было — подсказки нет.</p> : null}
         <label className="admin-field admin-field-check"><input checked={draft.onRequest} onChange={(event) => update({ onRequest: event.target.checked })} type="checkbox" />Цена по запросу</label>
+        <StockCodeField onChange={(stockCode) => update({ stockCode })} value={draft.stockCode ?? ""} />
         {!photos.length && <div className="admin-warning" data-need-photo><p>Нужно хотя бы одно фото детали.</p><PhotoPicker compact onChange={setPhotos} photos={photos} /></div>}
         {photos.length > 0 && <p className="admin-muted">Фото: {photos.length}. <button className="admin-link-button" onClick={() => go(0)} type="button">изменить</button></p>}
 

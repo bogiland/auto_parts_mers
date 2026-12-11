@@ -12,7 +12,9 @@ export function LoginForm() {
     try {
       const response = await fetch("/api/staff/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: form.get("phone"), password: form.get("password") }) });
       if (!response.ok) { setError("Неверный телефон или пароль"); return; }
-      router.replace("/admin/dashboard"); router.refresh();
+      // П25: вход по QR с бирки — после входа обратно на деталь. Только адреса админки, без чужих сайтов.
+      const next = new URLSearchParams(window.location.search).get("next") ?? "";
+      router.replace(/^\/admin\/[^/\\]/.test(next) ? next : "/admin/dashboard"); router.refresh();
     } catch { setError("Не удалось подключиться. Попробуйте снова."); }
     finally { setBusy(false); }
   }

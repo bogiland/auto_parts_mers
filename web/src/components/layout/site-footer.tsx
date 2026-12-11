@@ -54,7 +54,7 @@ export async function SiteFooter() {
   const categories = [...categoryLinks.map(([label, href]) => ({ label, href })), { label: "Моторы и КПП в сборе", href: "/assemblies" }, { label: "Для Тирасполя", href: "/locations/tiraspol" }, { label: "Для Бендер", href: "/locations/bendery" }, { label: "Доставка в Кишинёв", href: "/locations/kishinev" }];
   categories.push({ label: "Бренды деталей", href: "/brands" });
   const service = [{ label: "Реклама на сайте", href: "/advertising" }, ...companyLinks.filter((link) => link.href === "/vacancies")];
-  const logo = <span className="relative block h-6 w-40 overflow-hidden"><Image alt="NAA.md" className="absolute top-1/2 h-auto w-full -translate-y-1/2" height={289} src="/images/brand/naa-logo-transparent.png" width={863} /></span>;
+  const logo = <span className="relative block h-6 w-40 overflow-hidden"><Image alt="NAA.md" className="absolute top-1/2 h-auto w-full -translate-y-1/2" height={289} sizes="160px" src="/images/brand/naa-logo-transparent.png" width={863} /></span>;
 
   return (
     <footer className="bg-header-dark pb-tabbar text-white desktop:pb-0">

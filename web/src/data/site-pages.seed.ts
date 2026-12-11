@@ -181,11 +181,11 @@ Răspundem în rusă și în română, la telefon și în mesaje.`,
     titleRo: "Despre companie",
     image: "/images/team/parts-expert.png",
     seoTitle: "О разборке в Слободзее",
-    seoDescription: "Разборка в Слободзее: б/у детали примерно со 150 машин-доноров и новые расходники. Самовывоз и доставка по ПМР и Молдове.",
+    seoDescription: "Разборка в Слободзее: б/у детали с машин-доноров и новые расходники. Самовывоз и доставка по ПМР и Молдове.",
     inHeader: true,
     showContacts: true,
     placement: "footer-company",
-    bodyRu: `Мы разбираем машины в Слободзее и продаём с них детали. На площадке около 150 машин-доноров, многие стоят в сборе, вместе с мотором и коробкой. Ещё продаём новые расходники.
+    bodyRu: `Мы разбираем машины в Слободзее и продаём с них детали. Многие машины стоят в сборе, вместе с мотором и коробкой. Ещё продаём новые расходники.
 
 ## Как идёт заказ
 Находите деталь в каталоге или звоните. Оператор проверяет наличие и состояние, называет цену и способ получения. Платите при получении или переводом после подтверждения.
@@ -197,7 +197,7 @@ Răspundem în rusă și în română, la telefon și în mesaje.`,
 По всему ПМР и Молдове: маршруткой, нашей машиной или почтой. Можно забрать и самому со склада. Говорим на русском и румынском.
 
 Подбора по VIN и госномеру у нас нет: деталь подбираем по марке, модели, кузову и номеру детали.`,
-    bodyRo: `Dezmembrăm automobile în Slobozia și vindem piesele de pe ele. În parcare sunt circa 150 de automobile donatoare, multe sunt întregi, cu motor și cutie de viteze. Vindem și consumabile noi.
+    bodyRo: `Dezmembrăm automobile în Slobozia și vindem piesele de pe ele. Multe mașini sunt întregi, cu motor și cutie de viteze. Vindem și consumabile noi.
 
 ## Cum decurge comanda
 Găsiți piesa în catalog sau sunați. Operatorul verifică stocul și starea, spune prețul și modul de primire. Plătiți la primire sau prin transfer după confirmare.

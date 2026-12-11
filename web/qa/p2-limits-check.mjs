@@ -3,11 +3,14 @@
 //
 //   node qa/p2-limits-check.mjs
 import net from "node:net";
+// П31: заказы отвечают на проверку «не робот» (qa/lib/qa-kit.mjs), деталь — проверочная (видна на сайте).
+// Раньше без ответа все 100 заказов получали 400/429, а контрольный заказ «с другого адреса» — 400:
+// скрипт считал это проблемой, хотя предел работал. Теперь нужен хотя бы один принятый заказ.
+import { BASE, database, human, humanMode, jar, mask, mustHave, orderBody as baseOrder, call as kitCall, qaProduct } from "./lib/qa-kit.mjs";
 
-const BASE = "http://localhost:3000";
 const ORIGIN = BASE;
-const PRODUCT = "demo-part-49";
-const mask = (p) => String(p).replace(/^(\+\d{5})\d+(\d{2})$/, "$1***$2");
+const { db, q } = await database();
+const PRODUCT = await qaProduct(q);
 
 // Контрольная сумма блока PNG: нужна, чтобы подделанный заголовок остался читаемым файлом.
 const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -18,34 +21,10 @@ function record(name, runs, hits, detail) {
   results.push({ name, runs, hits });
   console.log(`\n### ${name}\n  прогонов: ${runs} · проблема воспроизвелась: ${hits}\n  ${detail}`);
 }
-
-const jar = () => ({ cookies: new Map() });
-function store(j, res) {
-  for (const raw of res.headers.getSetCookie?.() ?? []) {
-    const [pair] = raw.split(";");
-    const i = pair.indexOf("=");
-    if (i > 0) j.cookies.set(pair.slice(0, i).trim(), pair.slice(i + 1).trim());
-  }
-}
-async function call(j, path, init = {}, ip) {
-  const headers = { Origin: ORIGIN, ...(init.headers ?? {}) };
-  if (ip) headers["x-forwarded-for"] = ip;
-  const cookie = [...(j?.cookies ?? [])].map(([k, v]) => `${k}=${v}`).join("; ");
-  if (cookie) headers.Cookie = cookie;
-  if (init.body) headers["Content-Type"] = "application/json";
-  const res = await fetch(BASE + path, { ...init, headers, redirect: "manual" });
-  if (j) store(j, res);
-  return res;
-}
-async function browser(ip) { const j = jar(); await call(j, "/checkout", {}, ip); return j; }
-
-function orderBody(key, phone) {
-  return JSON.stringify({
-    key, name: "Проверка П2", phone, contactMethod: "call",
-    deliveryMethod: "pickup", address: "", paymentMethod: "receipt",
-    comment: "автопроверка П2", agreed: true, restrictedAgreed: true,
-    items: [{ id: PRODUCT, quantity: 1 }],
-  });
+const call = (j, path, init = {}, ip) => kitCall(j, path, init, ip);
+async function browser(ip) { const j = jar(); await call(j, "/ru/checkout", {}, ip); return j; }
+async function orderBody(j, key, phone, ip) {
+  return JSON.stringify({ ...baseOrder(key, { product: PRODUCT, phone, name: "Проверка П2", comment: "автопроверка П2" }), ...(await human(j, ip)) });
 }
 
 /* ---------- 1. Сто заказов за минуту с одного адреса ---------- */
@@ -57,14 +36,15 @@ function orderBody(key, phone) {
   for (let i = 0; i < 100; i++) {
     // Телефон у каждого свой: иначе сработал бы предел по номеру, а проверяем предел по адресу.
     const phone = `+3736066${String(1000 + i).slice(-4)}`;
-    const res = await call(j, "/api/orders", { method: "POST", body: orderBody(crypto.randomUUID(), phone) }, ip);
+    const res = await call(j, "/api/orders", { method: "POST", body: await orderBody(j, crypto.randomUUID(), phone, ip) }, ip);
     if (res.status === 201) ok++;
     else if (res.status === 429) limited++;
     else elseCount++;
   }
   // Заказ с другого адреса должен пройти, хотя первый адрес уже заблокирован.
   const otherJar = await browser(other);
-  const passed = await call(otherJar, "/api/orders", { method: "POST", body: orderBody(crypto.randomUUID(), "+37360669999") }, other);
+  const passed = await call(otherJar, "/api/orders", { method: "POST", body: await orderBody(otherJar, crypto.randomUUID(), "+37360669999", other) }, other);
+  mustHave(ok, "принятый заказ до срабатывания предела");
   const bad = limited === 0 || passed.status !== 201 ? 1 : 0;
   record("100 заказов за минуту с одного адреса", 100, bad,
     `принято ${ok}, отказов 429 ${limited}, прочих ответов ${elseCount}; заказ с другого адреса: ${passed.status}`);
@@ -91,7 +71,7 @@ function orderBody(key, phone) {
 {
   const attempts = [
     ["справочник", "/api/staff/reference", { action: "save-brand", name: "Проверка", logo: "data:image/png;base64,AAAA" }],
-    ["деталь", "/api/staff/parts", { action: "part-photos", id: "demo-part-49", photos: ["data:image/png;base64,AAAA"] }],
+    ["деталь", "/api/staff/parts", { action: "part-photos", id: PRODUCT, photos: ["data:image/png;base64,AAAA"] }],
     ["фото выдачи", "/api/staff/orders", { action: "issue-photos", id: 1, photos: ["data:image/png;base64,AAAA"] }],
   ];
   const lines = [];
@@ -113,7 +93,8 @@ const CRLF = "\r\n";
 function hugeBody(trickle) {
   const declared = 100 * 1024 * 1024;
   return new Promise((resolve) => {
-    const socket = net.connect(3000, "localhost");
+    const target = new URL(BASE);
+    const socket = net.connect(Number(target.port || 80), target.hostname);
     let reply = "";
     let sent = 0;
     const began = Date.now();
@@ -123,7 +104,7 @@ function hugeBody(trickle) {
     socket.on("connect", () => {
       socket.write([
         "POST /api/orders HTTP/1.1",
-        "Host: localhost:3000",
+        `Host: ${new URL(BASE).host}`,
         `Origin: ${ORIGIN}`,
         "Content-Type: application/json",
         `Content-Length: ${declared}`,
@@ -158,4 +139,6 @@ function hugeBody(trickle) {
 
 console.log("\n=== ИТОГ ===");
 for (const r of results) console.log(`${r.hits === 0 ? "OK " : "!! "} ${r.name}: ${r.runs} прогон(ов), воспроизвелось ${r.hits}`);
-console.log(`Телефоны в проверке маскируются: ${mask("+37360661000")}.`);
+console.log(`Телефоны в проверке маскируются: ${mask("+37360661000")}. Проверка «не робот»: ${humanMode()}.`);
+await db.end();
+process.exitCode = results.some((r) => r.hits) ? 1 : 0;

@@ -6,7 +6,9 @@
 // Учётные записи заводятся заранее:
 //   echo "<пароль>" | node scripts/create-staff.mjs "Проверка П2 владелец" "60900021" owner
 //   echo "<пароль>" | node scripts/create-staff.mjs "Проверка П2 оператор" "60900022" operator
-const BASE = "http://localhost:3000";
+// П31: адрес сервера — первым аргументом или QA_BASE; матрица обновлена после переименования разделов (П14, П17)
+// и с новыми страницами П25: бирки и деталь по QR.
+import { BASE } from "./lib/qa-kit.mjs";
 const ORIGIN = BASE;
 const OWNER = { phone: "+37360900021", label: "владелец" };
 const OPERATOR = { phone: "+37360900022", label: "оператор" };
@@ -50,23 +52,28 @@ const pages = [
   ["/admin/orders", { guest: 307, operator: 200, owner: 200 }],
   ["/admin/inventory", { guest: 307, operator: 200, owner: 200 }],
   ["/admin/requests", { guest: 307, operator: 200, owner: 200 }],
-  ["/admin/applications", { guest: 307, operator: 200, owner: 200 }],
+  // П14: «Заявки» и «Задачи» переехали в «Обращения», П17: «Отклики» — во «Вакансии», «Отчёты» — в дашборд.
+  // Старые адреса работают: сотруднику 307 на новый экран, гостю 307 на вход.
+  ["/admin/applications", { guest: 307, operator: 307, owner: 307 }],
   ["/admin/donors", { guest: 307, operator: 200, owner: 200 }],
   ["/admin/reference", { guest: 307, operator: 404, owner: 200 }],
   ["/admin/clients", { guest: 307, operator: 200, owner: 200 }],
-  ["/admin/tasks", { guest: 307, operator: 200, owner: 200 }],
+  ["/admin/tasks", { guest: 307, operator: 307, owner: 307 }],
   ["/admin/journal", { guest: 307, operator: 404, owner: 200 }],
   ["/admin/costs", { guest: 307, operator: 404, owner: 200 }],
-  ["/admin/candidates", { guest: 307, operator: 404, owner: 200 }],
+  ["/admin/candidates", { guest: 307, operator: 404, owner: 307 }],
   ["/admin/returns", { guest: 307, operator: 200, owner: 200 }],
   ["/admin/money", { guest: 307, operator: 404, owner: 200 }],
-  ["/admin/reports", { guest: 307, operator: 404, owner: 200 }],
+  ["/admin/reports", { guest: 307, operator: 404, owner: 307 }],
   ["/admin/users", { guest: 307, operator: 404, owner: 200 }],
   ["/admin/settings", { guest: 307, operator: 404, owner: 200 }],
   ["/admin/pages", { guest: 307, operator: 404, owner: 200 }],
-  ["/admin/news", { guest: 307, operator: 404, owner: 200 }],
+  // П22: оператор открывает «Новости», но видит и правит только заметки о машинах-донорах.
+  ["/admin/news", { guest: 307, operator: 200, owner: 200 }],
   ["/admin/vacancies", { guest: 307, operator: 404, owner: 200 }],
   ["/admin/advertising", { guest: 307, operator: 404, owner: 200 }],
+  ["/admin/labels?ids=p31-qa-part", { guest: 307, operator: 200, owner: 200 }],
+  ["/admin/part/p31-qa-part", { guest: 307, operator: 200, owner: 200 }],
 ];
 
 /**
@@ -81,12 +88,12 @@ const actions = [
   ["выдача доступа", "/api/staff/action", { action: "grant-staff", customerId: 999999, role: "operator" }, { guest: "deny", operator: "deny", owner: "deny-until-confirm" }],
   ["удаление сотрудника", "/api/staff/action", { action: "delete-user", id: 999999 }, { guest: "deny", operator: "deny", owner: "deny-until-confirm" }],
   ["настройки магазина", "/api/staff/action", { action: "settings" }, { guest: "deny", operator: "deny", owner: "allow" }],
-  ["себестоимость", "/api/staff/action", { action: "cost", id: "demo-part-49", cost: 1 }, { guest: "deny", operator: "deny", owner: "allow" }],
+  ["себестоимость", "/api/staff/action", { action: "cost", id: "p31-qa-part", cost: 1 }, { guest: "deny", operator: "deny", owner: "allow" }],
   ["поиск людей", "/api/staff/action", { action: "find-people", query: "тест" }, { guest: "deny", operator: "deny", owner: "allow" }],
   ["остаток детали", "/api/staff/action", { action: "inventory", id: "нет-такой", price: 1, stock: 1 }, { guest: "deny", operator: "allow", owner: "allow" }],
   ["показать телефон", "/api/staff/action", { action: "reveal", id: 2 }, { guest: "deny", operator: "allow", owner: "allow" }],
   ["правка детали", "/api/staff/parts", { action: "update-part", id: "нет-такой" }, { guest: "deny", operator: "allow", owner: "allow" }],
-  ["статья", "/api/staff/news", { action: "news", slug: "нет", title_ru: "Нет" }, { guest: "deny", operator: "deny", owner: "allow" }],
+  ["статья", "/api/staff/news", { action: "news", slug: "нет", title_ru: "Нет" }, { guest: "deny", operator: "refused", owner: "allow" }],
   ["вакансия", "/api/staff/vacancies", { action: "vacancy", title: "Нет", description: "Нет текста" }, { guest: "deny", operator: "deny", owner: "allow" }],
   ["реклама", "/api/staff/ads", { action: "slot-price", placement: "нет", price: 1 }, { guest: "deny", operator: "deny", owner: "allow" }],
   ["страница сайта", "/api/staff/pages", { action: "save", slug: "нет" }, { guest: "deny", operator: "deny", owner: "allow" }],
@@ -124,7 +131,8 @@ for (const [label, path, body, expect] of actions) {
     const refused = denied.has(res.status);
     const wanted = expect[role];
     // deny-until-confirm: владельцу тоже отказано, пока он не ввёл пароль заново.
-    const ok = wanted === "allow" ? !refused : refused;
+    // refused (П22): действие оператору доступно только для заметок о доноре — обычная статья получает отказ 400 с объяснением.
+    const ok = wanted === "allow" ? !refused : wanted === "refused" ? refused || res.status === 400 : refused;
     if (!ok) problems.push(`${label} · ${role}: ${res.status}, ожидалось ${wanted}`);
     row.push(`${role} ${res.status}${ok ? "" : " ✗"}`);
   }

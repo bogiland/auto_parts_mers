@@ -5,6 +5,8 @@
 export type WizardPhoto = { src: string; closeup: boolean };
 export type WizardDraft = {
   step: number;
+  /** П25: свой складской код; пусто — по шаблону. Старые черновики без поля читаются как пустое. */
+  stockCode?: string;
   donorId: string;
   typeId: string;
   brandId: string;

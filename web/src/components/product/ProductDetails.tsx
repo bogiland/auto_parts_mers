@@ -124,7 +124,8 @@ export function ProductDetails({ product, car, facts }: { product: Product; car?
         <section>
           <h2 className="rounded-ui bg-surface-2 px-4 py-3 text-block font-bold"><T text="Характеристики" /></h2>
           <dl className="px-4 text-body [&>div]:grid [&>div]:grid-cols-2 [&>div]:gap-4 [&>div]:border-b [&>div]:border-line [&>div]:py-3 [&_dt]:text-ink-2 [&_dd]:min-w-0 [&_dd]:break-words" data-specs>
-            <div><dt>Артикул</dt><dd>{product.sku}</dd></div>
+            {/* П25: складской код вместо внутреннего артикула; выключается в настройках. */}
+            {product.stockCode && <div data-stock-code><dt>Код</dt><dd>{product.stockCode}</dd></div>}
             {product.oem && <div><dt><T text="Номер OEM" /></dt><dd>{product.oem}</dd></div>}
             {product.brand && <div><dt>Бренд детали</dt><dd>{product.brand}</dd></div>}
             {product.condition && <div><dt><T text="Состояние" /></dt><dd>{product.condition}</dd></div>}

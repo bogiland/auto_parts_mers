@@ -35,7 +35,7 @@ export function DesktopMainRow({ hours, account, categories }: DesktopMainRowPro
     <div className="header-desktop-row bg-header">
       <div className="container-site flex h-full min-w-0 items-center gap-4 py-3">
         <Link aria-label="NAA.md, главная" className="header-logo-slot shrink-0" href="/">
-          <span className="relative block h-6 w-40 overflow-hidden"><Image alt="NAA.md" className="absolute top-1/2 h-auto w-full -translate-y-1/2" height={289} priority src="/images/brand/naa-logo-transparent.png" width={863} /></span>
+          <span className="relative block h-6 w-40 overflow-hidden">{/* П31: без priority — на телефоне ряд для ПК скрыт, и логотип из него не должен грузиться (−11 КБ). */}<Image alt="NAA.md" className="absolute top-1/2 h-auto w-full -translate-y-1/2" height={289} sizes="160px" src="/images/brand/naa-logo-transparent.png" width={863} /></span>
         </Link>
         <CatalogButton categories={categories} />
         <div className="header-desktop-search flex min-w-0 flex-1"><Suspense fallback={<SearchBoxFallback />}><SearchBox /></Suspense></div>

@@ -70,7 +70,7 @@ export function SearchBox({ mobile = false }: SearchBoxProps) {
     const categoryParams = new URLSearchParams({ from_global: "true", q: query }).toString();
     return [
       ...suggestions.products.map((product) => ({
-        description: `${product.brand} · ${product.sku}`,
+        description: [product.brand, product.stockCode ? `Код: ${product.stockCode}` : ""].filter(Boolean).join(" · "),
         href: `/products/${product.slug}`,
         id: `product-${product.id}`,
         image: product.thumb.url,

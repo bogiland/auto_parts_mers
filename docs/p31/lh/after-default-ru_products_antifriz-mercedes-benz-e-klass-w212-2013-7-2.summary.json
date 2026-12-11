@@ -1,0 +1,32 @@
+{
+ "url": "http://localhost:3021/ru/products/antifriz-mercedes-benz-e-klass-w212-2013-7",
+ "perf": 68,
+ "LCP": "3.8 s",
+ "FCP": "1.8 s",
+ "TBT": "820 ms",
+ "CLS": "0",
+ "lcpElement": "article.grid > div.min-w-0 > div.relative > img.object-contain",
+ "phases": [
+  {
+   "phase": "TTFB",
+   "ms": 461
+  },
+  {
+   "phase": "Load Delay",
+   "ms": 74
+  },
+  {
+   "phase": "Load Time",
+   "ms": 44
+  },
+  {
+   "phase": "Render Delay",
+   "ms": 3225
+  }
+ ],
+ "kb": {
+  "total": 363,
+  "img": 26,
+  "js": 170
+ }
+}

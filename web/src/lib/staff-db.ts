@@ -1,5 +1,7 @@
 import "server-only";
 
+import { defaultStockCodeTemplate, templateProblem } from "@/lib/stock-code";
+import { HumanError } from "@/lib/http";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { getSettings } from "@/lib/checkout-db";
@@ -361,6 +363,16 @@ export async function updateSettings(actor: Staff, input: Record<string, unknown
   // Срок возврата б/у детали в днях: на карточке «Возврат N дня». Пусто — оставить прежний.
   const returnDays = input.returnDays === undefined || input.returnDays === "" ? current.returnDays : Number(input.returnDays);
   if (!Number.isInteger(returnDays) || returnDays < 0 || returnDays > 60) throw new Error("Срок возврата — от 0 до 60 дней.");
+  // П31: сроки хранения журнала событий и кэша картинок (очистка раз в сутки, src/lib/cleanup.ts). Пусто — прежнее.
+  const currentRetention = (current as { retention?: { eventsDays?: number; imageCacheDays?: number } }).retention ?? {};
+  const days = (raw: unknown, fallback: number) => { if (raw === undefined || raw === "") return fallback; const n = Number(raw); if (!Number.isInteger(n) || n < 7 || n > 3650) throw new Error("Сроки хранения — целое число дней, от 7 до 3650."); return n; };
+  const retention = { eventsDays: days(input.eventsDays, currentRetention.eventsDays ?? 90), imageCacheDays: days(input.imageCacheDays, currentRetention.imageCacheDays ?? 30) };
+  // П25: шаблон складского кода и показ кода на карточке сайта. Галочка учитывается, только если форма её прислала.
+  const currentCode = (current as { stockCode?: { template?: string; showOnSite?: boolean } }).stockCode ?? {};
+  const template = typeof input.stockCodeTemplate === "string" && input.stockCodeTemplate.trim() ? input.stockCodeTemplate.trim() : currentCode.template ?? defaultStockCodeTemplate;
+  const templateError = templateProblem(template);
+  if (templateError) throw new HumanError(templateError);
+  const stockCode = { template, showOnSite: input.stockCodeForm ? input.stockCodeShow === true || input.stockCodeShow === "on" : currentCode.showOnSite !== false };
   const phonePmr = input.phonePmr;
   const phoneMoldova = input.phoneMoldova;
   const viber = input.viberUrl;
@@ -389,6 +401,8 @@ export async function updateSettings(actor: Staff, input: Record<string, unknown
     priceRules,
     dashboard,
     returnDays,
+    retention,
+    stockCode,
     phones: { pmr: normalizePhone(phonePmr), moldova: normalizePhone(phoneMoldova) },
     messengers: { viber, telegram }, socials, receipt,
   };

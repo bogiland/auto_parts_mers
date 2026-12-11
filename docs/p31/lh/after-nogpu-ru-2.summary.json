@@ -1,0 +1,32 @@
+{
+ "url": "http://localhost:3021/ru",
+ "perf": 86,
+ "LCP": "1.7 s",
+ "FCP": "1.2 s",
+ "TBT": "520 ms",
+ "CLS": "0",
+ "lcpElement": "div.home-carousel-slide > div.hero-banner-viewport > picture.absolute > img.object-cover",
+ "phases": [
+  {
+   "phase": "TTFB",
+   "ms": 462
+  },
+  {
+   "phase": "Load Delay",
+   "ms": 176
+  },
+  {
+   "phase": "Load Time",
+   "ms": 72
+  },
+  {
+   "phase": "Render Delay",
+   "ms": 961
+  }
+ ],
+ "kb": {
+  "total": 529,
+  "img": 179,
+  "js": 175
+ }
+}

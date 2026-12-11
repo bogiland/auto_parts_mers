@@ -3,6 +3,7 @@ import "server-only";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { getSettings, type CheckoutSettings } from "@/lib/checkout-db";
+import { normalizeStockCode } from "@/lib/stock-code";
 import { audit, maskPhone, phoneVariants, toInternational, type Staff } from "@/lib/staff-db";
 import { conditionLabel } from "@/lib/parts-db";
 import { savePrivateImage } from "@/lib/reference-db";
@@ -458,11 +459,13 @@ export async function clientByPhone(phoneInput: string): Promise<ClientSummary |
 export async function searchParts(query: string) {
   const words = query.trim().toLowerCase().split(/\s+/).filter((word) => word.length > 0).slice(0, 6);
   if (query.trim().length < 2 || !words.length) return [];
-  const haystack = "lower(concat_ws(' ', p.name, p.sku, p.oem_number, p.name_ro, d.make, d.model, d.generation, d.year::text))";
-  return (await many<Row>(`SELECT p.id,p.name,p.sku,p.price_mdl,p.stock,p.price_mode FROM catalog_products p LEFT JOIN donors d ON d.id = p.donor_id
-    WHERE p.hidden = 0 AND ${words.map((_, index) => `strpos(${haystack}, $${index + 1}) > 0`).join(" AND ")}
-    ORDER BY (p.stock > 0) DESC, p.name, p.id LIMIT 20`, words)).map((row) => ({
-      id: String(row.id), name: String(row.name), sku: String(row.sku ?? ""),
+  // П25: складской код (W212-07-015) ищется как есть и без дефисов; точное совпадение кода — первой строкой.
+  const haystack = "lower(concat_ws(' ', p.name, p.sku, p.stock_code, replace(COALESCE(p.stock_code, ''), '-', ''), p.oem_number, p.name_ro, d.make, d.model, d.generation, d.year::text))";
+  const code = normalizeStockCode(query);
+  return (await many<Row>(`SELECT p.id,p.name,p.sku,p.stock_code,p.price_mdl,p.stock,p.price_mode FROM catalog_products p LEFT JOIN donors d ON d.id = p.donor_id
+    WHERE p.hidden = 0 AND (upper(COALESCE(p.stock_code, '')) = $${words.length + 1} OR (${words.map((_, index) => `strpos(${haystack}, $${index + 1}) > 0`).join(" AND ")}))
+    ORDER BY (upper(COALESCE(p.stock_code, '')) = $${words.length + 1}) DESC, (p.stock > 0) DESC, p.name, p.id LIMIT 20`, [...words, code])).map((row) => ({
+      id: String(row.id), name: String(row.name), sku: String(row.sku ?? ""), stockCode: String(row.stock_code ?? ""),
       priceMdl: row.price_mdl === null ? null : Number(row.price_mdl), stock: Number(row.stock), priceMode: String(row.price_mode),
     }));
 }

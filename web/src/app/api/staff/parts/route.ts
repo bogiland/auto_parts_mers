@@ -2,7 +2,7 @@ import { bodyFailure, bodyLimits, humanOrFallback, readJson } from "@/lib/http";
 import { cookies } from "next/headers";
 import { cookieName, sameOrigin } from "@/lib/staff-auth";
 import { session } from "@/lib/staff-db";
-import { addPart, donorCostRows, findDuplicate, partById, partMoney, priceHint, saveDonor, saveDonorCosts, setPartHidden, setPartPhotos, setPartPrice, updatePart } from "@/lib/parts-db";
+import { addPart, donorCostRows, findDuplicate, partById, partMoney, priceHint, saveDonor, saveDonorCosts, setPartHidden, setPartLocation, stockCodeOwner, setPartPhotos, setPartPrice, updatePart } from "@/lib/parts-db";
 import { listStockMoves, sellOffline, undoStockMove } from "@/lib/orders-db";
 import { addFitment, fitmentsOf, removeFitment } from "@/lib/attributes-db";
 import { listBrands, listPartTypes, saveBrand, savePartType } from "@/lib/reference-db";
@@ -32,6 +32,8 @@ export async function POST(request: Request) {
       case "sell-offline": return json({ ok: true, ...(await sellOffline(actor, String(body.id), body.money ?? body.price)) });
       case "undo-move": return json({ ok: true, ...(await undoStockMove(actor, Number(body.id))) });
       case "stock-moves": return json({ ok: true, moves: (await listStockMoves(typeof body.id === "string" ? body.id : undefined)) });
+      case "part-location": return json({ ok: true, location: await setPartLocation(actor, String(body.id ?? ""), body.location) });
+      case "stock-code-check": return json({ ok: true, owner: await stockCodeOwner(String(body.code ?? ""), String(body.exceptId ?? "")) });
       case "check-duplicate": return json({ ok: true, duplicate: (await findDuplicate(String(body.donorId ?? ""), String(body.partTypeId ?? ""), String(body.side ?? ""))) });
       case "fitments": return json({ ok: true, fitments: await fitmentsOf(String(body.id ?? "")) });
       // П11: список деталей отдаёт только строки; всё для правки — по запросу, когда деталь открыта.

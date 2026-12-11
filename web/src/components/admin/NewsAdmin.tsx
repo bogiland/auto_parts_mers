@@ -9,7 +9,8 @@ import { slugPreview } from "@/components/admin/reference/reference-client";
 type Draft = { id: number; slug: string; title_ru: string; title_ro: string; body_ru: string; body_ro: string; image: string; inline_image: string; inline_caption: string; topic: string; published: boolean; published_at: string; product_ids: string[]; donor_id: string | null };
 type Part = { id: string; name: string; sku: string };
 type Donor = { id: string; make: string; model: string; generation: string; year: number | null };
-const topics = ["Разбор машины", "Как выбрать деталь", "Ремонт и советы", "Новости магазина"];
+// П31: тема по умолчанию «Статья»: с ней статью с привязанным донором можно опубликовать без трёх фото донора.
+const topics = ["Статья", "Разбор машины", "Как выбрать деталь", "Ремонт и советы", "Новости магазина"];
 
 /** Значение для datetime-local в МЕСТНОМ времени браузера (раньше бралось UTC — дата уезжала на 2 часа назад). */
 function localInput(value: string | Date) {

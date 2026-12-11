@@ -1,3 +1,4 @@
+import { normalizeStockCode } from "@/lib/stock-code";
 import "server-only";
 
 import { homepageSeed } from "@/data/homepage.seed";
@@ -27,7 +28,7 @@ const visible = () => `COALESCE(p.hidden, 0) = 0 AND p.sku IS NOT NULL AND ${not
 // Нормализация текста, как в matchesQuery: нижний регистр, ё → е; «компактная» форма — без всего, кроме букв и цифр.
 const lowerSql = (expr: string) => `replace(lower(${expr}), 'ё', 'е')`;
 const compactSql = (expr: string) => `regexp_replace(${lowerSql(expr)}, '[^a-zа-я0-9]', '', 'g')`;
-const sourceSql = `concat_ws(' ', p.name, COALESCE(b.name, ''), COALESCE(p.sku, p.id), COALESCE(p.oem_number, ''), ${donorTitleSql})`;
+const sourceSql = `concat_ws(' ', p.name, COALESCE(b.name, ''), COALESCE(p.sku, p.id), COALESCE(p.stock_code, ''), COALESCE(p.oem_number, ''), ${donorTitleSql})`;
 
 export function compactText(value: string) {
   return value.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^a-zа-я0-9]/gi, "");
@@ -71,8 +72,11 @@ function querySql(q: Params, query: string) {
   const compactQuery = compactText(query);
   const parts: string[] = [];
   if (compactQuery.length >= 4) {
+    // П25: код набирают и кириллицей («М212А» вместо «M212A»).
+    const latin = compactText(normalizeStockCode(query));
+    if (latin !== compactQuery) parts.push(`strpos(${compactSql("COALESCE(p.stock_code, '')")}, ${q.add(latin)}) > 0`);
     const value = q.add(compactQuery);
-    parts.push(`(strpos(${compactSql("COALESCE(p.sku, p.id)")}, ${value}) > 0 OR strpos(${compactSql("COALESCE(p.oem_number, '')")}, ${value}) > 0)`);
+    parts.push(`(strpos(${compactSql("COALESCE(p.sku, p.id)")}, ${value}) > 0 OR strpos(${compactSql("COALESCE(p.stock_code, '')")}, ${value}) > 0 OR strpos(${compactSql("COALESCE(p.oem_number, '')")}, ${value}) > 0)`);
   }
   const tokens = query.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").split(/\s+/).filter(Boolean);
   const every = tokens.map((token) => {
@@ -212,11 +216,11 @@ export async function productsByIds(ids: string[]): Promise<Product[]> {
 /** Кандидаты для подсказок поиска: любая из частей запроса или номер. Точный порядок — в JS (productScore). */
 export async function searchCandidates(tokens: string[], article: string, limit = 300): Promise<Product[]> {
   const q = new Params();
-  const normalized = `regexp_replace(${lowerSql(`concat_ws(' ', p.name, COALESCE(b.name, ''), COALESCE(p.sku, p.id), COALESCE(p.oem_number, ''))`)}, '[._-]+', ' ', 'g')`;
+  const normalized = `regexp_replace(${lowerSql(`concat_ws(' ', p.name, COALESCE(b.name, ''), COALESCE(p.sku, p.id), COALESCE(p.stock_code, ''), COALESCE(p.oem_number, ''))`)}, '[._-]+', ' ', 'g')`;
   const any = tokens.map((token) => `strpos(${normalized}, ${q.add(token)}) > 0`);
   if (article.length > 3) {
     const value = q.add(article);
-    any.push(`strpos(${compactSql("COALESCE(p.sku, p.id)")}, ${value}) > 0`, `strpos(${compactSql("COALESCE(p.oem_number, '')")}, ${value}) > 0`);
+    any.push(`strpos(${compactSql("COALESCE(p.sku, p.id)")}, ${value}) > 0`, `strpos(${compactSql("COALESCE(p.stock_code, '')")}, ${value}) > 0`, `strpos(${compactSql("COALESCE(p.oem_number, '')")}, ${value}) > 0`);
   }
   if (!any.length) return [];
   const rows = await many<PartDbRow>(`SELECT ${partColumns} ${partFrom} WHERE ${visible()} AND (${any.join(" OR ")}) ORDER BY COALESCE(p.created_at, '') DESC LIMIT ${limit}`, q.values);

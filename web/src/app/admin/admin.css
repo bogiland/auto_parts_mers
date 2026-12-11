@@ -158,3 +158,32 @@ a.admin-avatar{text-decoration:none;color:inherit}a.admin-avatar:focus-visible{o
 .admin-undo-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;margin:0}.admin-undo-bar span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 /* П22: подпись фото донора («что на фото») прямо под кадром. */
 .admin-gallery-item figcaption input{min-width:0;flex:1;height:24px;padding:0 4px;border:1px solid var(--a-border);border-radius:4px;background:var(--a-input);color:inherit;font-size:12px}
+/* П25: бирки деталей. Размеры в миллиметрах: 58×40 мм под термопринтер, лист A4 — 3 × 7 бирок. */
+.labels-page{background:#fff;color:#000;min-height:100vh;padding:16px;font-family:var(--font-roboto),Arial,sans-serif}
+.labels-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}.labels-toolbar a{color:#000;text-decoration:underline}.labels-toolbar a[aria-current="true"]{font-weight:700;text-decoration:none}
+.labels-sheet{display:flex;flex-wrap:wrap;gap:4mm}
+.label{box-sizing:border-box;width:58mm;height:40mm;padding:2mm;border:1px dashed #999;display:grid;grid-template-columns:1fr 22mm;gap:1.5mm;overflow:hidden;background:#fff;color:#000;break-inside:avoid}
+.label-text{min-width:0;display:flex;flex-direction:column;gap:1mm}
+.label-code{margin:0;font-size:5.2mm;line-height:1.05;font-weight:700;letter-spacing:.2mm;overflow-wrap:anywhere}.label-code[data-size="m"]{font-size:4.2mm;letter-spacing:0}.label-code[data-size="s"]{font-size:3.4mm;letter-spacing:0}
+.label-name{margin:0;font-size:2.7mm;line-height:1.2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.label-donor{margin:auto 0 0;font-size:2.4mm;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.label-qr{align-self:center}.label-qr svg{width:22mm;height:22mm;display:block}
+.labels-page[data-format="a4"] .labels-sheet{display:grid;grid-template-columns:repeat(3,58mm);gap:0 6mm;align-content:start}
+@media print{
+  .labels-toolbar{display:none}
+  .labels-page{padding:0;min-height:0}
+  /* У body витрины нижний отступ под нижнее меню: при печати бирок он давал лишнюю пустую страницу. */
+  body:has(.labels-page){padding:0!important;margin:0;min-height:0!important}
+  .label{border:0}
+  .labels-page[data-format="thermo"] .labels-sheet{display:block}
+  .labels-page[data-format="thermo"] .label{break-after:page;page-break-after:always}
+  .labels-page[data-format="thermo"] .label:last-child{break-after:auto;page-break-after:auto}
+  .labels-page[data-format="a4"] .label{border:1px dashed #bbb}
+}
+/* П25: деталь по QR — крупно, под палец, с телефона. */
+.admin-qr-part{max-width:560px;margin:0 auto;padding:16px;display:grid;gap:12px;color:var(--a-ink)}
+.admin-qr-part h1{font-size:18px;margin:0}.admin-qr-code{font-size:32px;font-weight:700;letter-spacing:1px;margin:0;word-break:break-all}
+.admin-qr-photo{width:100%;max-width:240px;aspect-ratio:1;object-fit:contain;border-radius:8px;background:#fff}
+.admin-qr-facts{display:grid;gap:4px;margin:0}.admin-qr-facts div{display:grid;grid-template-columns:96px 1fr;gap:8px}.admin-qr-facts dt{color:var(--a-muted)}.admin-qr-facts dd{margin:0}
+.admin-qr-actions{display:grid;gap:12px}.admin-qr-buttons{display:flex;flex-wrap:wrap;gap:8px}.admin-qr-buttons .admin-big-button{flex:1;min-height:48px;justify-content:center}
+.admin-qr-location{font-size:24px;font-weight:700;margin:0}

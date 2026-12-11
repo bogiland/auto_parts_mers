@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import Link from "@/components/ui/LocaleLink";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, History, Minus, Pencil, Trash, Undo2, X } from "lucide-react";
+import { Eye, EyeOff, History, Minus, Pencil, Trash, Undo2, X, Printer } from "lucide-react";
 import { money, staffCall, when } from "@/components/admin/staff-client";
 import type { PartListRow } from "@/lib/parts-db";
 // П11: мастер добавления и загрузчик фото тяжёлые — грузятся, когда их открыли, а не со списком.
@@ -18,11 +18,12 @@ import type { AttrTemplate, Attrs } from "@/lib/attributes";
 import { MoneyInput, moneyLine, moneyRub, rubMoney, type MoneyValue, type RatesView } from "@/components/admin/MoneyInput";
 /** Курс для цен деталей и шаг округления вверх (настройки). */
 type PriceRulesView = RatesView & { roundTo: number };
+import { StockCodeField } from "./wizard/StockCodeField";
 import { AttributeFields, crossToText, draftFrom, fieldsFor, type AttrDraft, type CategoryRef } from "./AttributeFields";
 
 type Photo = { src: string; closeup: boolean; preview?: string };
 type Part = {
-  id: string; sku: string; nameRu: string; nameRo: string; priceMdl: number | null; priceMode: string; stock: number;
+  id: string; sku: string; stockCode: string; nameRu: string; nameRo: string; priceMdl: number | null; priceMode: string; stock: number;
   condition: string; location: string; donorId: string | null; donorTitle: string; categoryId: string | null;
   includes: string; applicability: string; photos: Photo[]; returnRestricted: boolean; hidden: boolean;
   soldAt: string | null; createdAt: string;
@@ -225,7 +226,7 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
         </span>
         <span className="admin-part-main">
           <Link href={`/products/${part.id}`} target="_blank"><strong>{part.nameRu}</strong></Link>
-          <small>{part.sku || "без артикула"}{part.donorTitle ? ` · ${part.donorTitle}` : ""} · {conditionLabel(part.condition)}{part.location ? ` · ${part.location}` : ""}</small>
+          <small><span data-part-code={part.id}>{part.stockCode || "код не выдан"}</span>{part.donorTitle ? ` · ${part.donorTitle}` : ""} · {conditionLabel(part.condition)}{part.location ? ` · ${part.location}` : ""}</small>
         </span>
         <span className="admin-part-price">{part.priceMode === "fixed" && part.priceMdl !== null ? money(part.priceMdl) : "по запросу"}</span>
         <span className="admin-part-stock" data-part-stock={part.id}>{stockNow[part.id] ?? part.stock} шт.</span>
@@ -236,6 +237,7 @@ export function PartsBoard({ page, counts, filter, query: initialQuery, types, c
           <button aria-label="Продано офлайн, минус один" className="admin-icon-button" data-sell={part.id} disabled={busy || (stockNow[part.id] ?? part.stock) < 1} onClick={() => setSelling({ id: part.id, money: rubMoney(part.priceMdl) })} title="−1 продано офлайн" type="button"><Minus size={16} /></button>
           <button aria-label="История остатка" className="admin-icon-button" disabled={busy} onClick={() => void open(part.id, true)} type="button"><History size={16} /></button>
           <button aria-label={part.hidden ? "Показать на сайте" : "Скрыть с сайта"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "part-hidden", id: part.id, hidden: !part.hidden }, part.hidden ? "Деталь снова на сайте" : "Деталь скрыта"))} type="button">{part.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+          <a aria-label="Печать бирки" className="admin-icon-button" data-label-link={part.id} href={`/admin/labels?ids=${encodeURIComponent(part.id)}`} rel="noreferrer" target="_blank" title="Печать бирки"><Printer size={16} /></a>
           <button aria-label="Изменить" className="admin-icon-button" onClick={() => void open(part.id, false)} type="button"><Pencil size={16} /></button>
         </span>
         {selling?.id === part.id && <form className="admin-sell-form" data-sell-form={part.id} ref={(form) => { if (form && form.dataset.shown !== "1") { form.dataset.shown = "1"; form.scrollIntoView({ block: "center" }); } }} onSubmit={(event) => { event.preventDefault(); void sell(part, selling.money); }}>
@@ -291,6 +293,7 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
   const [onRequest, setOnRequest] = useState(part.priceMode !== "fixed");
   const [stock, setStock] = useState(String(part.stock));
   const [location, setLocation] = useState(part.location);
+  const [stockCode, setStockCode] = useState(part.stockCode);
   const [includes, setIncludes] = useState(part.includes);
   const [applicability, setApplicability] = useState(part.applicability);
   const [photos, setPhotos] = useState<Photo[]>(part.photos);
@@ -305,7 +308,7 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
     <section aria-label={part.nameRu} className="admin-detail" role="dialog">
       <header><h2>{part.nameRu}</h2><button aria-label="Закрыть" onClick={onClose} type="button"><X size={22} /></button></header>
       <MarketplacePanel id={part.id} />
-      <p className="admin-muted">Артикул {part.sku || "не выдан"} · адрес страницы не меняется после переименования{part.donorTitle ? ` · снято с ${part.donorTitle}` : ""}</p>
+      <p className="admin-muted">Код на складе <strong data-edit-code>{part.stockCode || "не выдан"}</strong> · <a href={`/admin/labels?ids=${encodeURIComponent(part.id)}`} rel="noreferrer" target="_blank">печать бирки</a> · адрес страницы не меняется после переименования{part.donorTitle ? ` · снято с ${part.donorTitle}` : ""}</p>
       {part.returnRestricted && <p className="admin-warning">Возврату не подлежит — это видно и в карточке заказа.</p>}
 
       <div className="admin-form-grid">
@@ -316,6 +319,7 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
         <label className="admin-field admin-field-check"><input checked={onRequest} onChange={(event) => setOnRequest(event.target.checked)} type="checkbox" />Цена по запросу</label>
         {owner && <label className="admin-field">Себестоимость, руб. ПМР<input data-edit-cost inputMode="numeric" onChange={(event) => setCost(event.target.value)} placeholder="не указана" value={cost} /><span className="admin-note">видит только владелец</span></label>}
         <label className="admin-field">Остаток<input min="0" onChange={(event) => setStock(event.target.value)} type="number" value={stock} /></label>
+        <StockCodeField onChange={setStockCode} partId={part.id} placeholder={part.stockCode} value={stockCode} />
         <label className="admin-field">Место на складе<input onChange={(event) => setLocation(event.target.value)} value={location} /></label>
         <label className="admin-field admin-field-wide">Применимость<input onChange={(event) => setApplicability(event.target.value)} value={applicability} /></label>
         <label className="admin-field admin-field-wide">Что входит в сборку<textarea onChange={(event) => setIncludes(event.target.value)} rows={2} value={includes} /></label>
@@ -328,7 +332,7 @@ function PartEditor({ part, categories, moves, error, run, onClose, templates, b
       {fields.length > 0 && <div className="admin-card admin-sub-card"><h3>Характеристики</h3><p className="admin-muted">Все поля необязательные.</p><AttributeFields onChange={setAttrs} templates={fields} value={attrs} /></div>}
       {error && <p className="admin-error" role="alert">{error}</p>}
       <div className="admin-image-actions">
-        <button className="admin-button" data-edit-save onClick={async () => void (await run({ action: "update-part", id: part.id, nameRu, nameRo, condition, money: onRequest ? undefined : price, priceOnRequest: onRequest, stock, location, includes, applicability, oem, brandId: brandId || null, conditionNote, crossNumbers: crossText, attrs: Object.fromEntries(fields.map((field) => [field.key, attrs[field.key] ?? ""])), ...(owner ? { cost } : {}) }, "Деталь сохранена"))} type="button">Сохранить</button>
+        <button className="admin-button" data-edit-save onClick={async () => void (await run({ action: "update-part", id: part.id, nameRu, nameRo, condition, money: onRequest ? undefined : price, priceOnRequest: onRequest, stock, location, stockCode, includes, applicability, oem, brandId: brandId || null, conditionNote, crossNumbers: crossText, attrs: Object.fromEntries(fields.map((field) => [field.key, attrs[field.key] ?? ""])), ...(owner ? { cost } : {}) }, "Деталь сохранена"))} type="button">Сохранить</button>
       </div>
       {moneyInfo && moneyInfo.history.length > 0 && <details className="admin-card admin-sub-card" data-price-history>
         <summary>История цены · {moneyInfo.history.length}</summary>

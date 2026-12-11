@@ -23,6 +23,8 @@ export type ProductSuggestion = {
   slug: string;
   name: string;
   sku: string;
+  /** П25: складской код; пусто, если показ выключен. */
+  stockCode?: string;
   brand: string;
   price: number | null;
   thumb: MediaAsset;

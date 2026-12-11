@@ -4,7 +4,7 @@
 import Link from "@/components/ui/LocaleLink";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ExternalLink, Eye, EyeOff, FileText, Pencil, Plus, Trash, X } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, FileText, Pencil, Plus, Trash, X, Printer } from "lucide-react";
 import { ImagePicker } from "@/components/admin/ImagePicker";
 import { money, staffCall, when } from "@/components/admin/staff-client";
 import { MoneyInput, emptyMoney, moneyRub, type MoneyValue, type RatesView } from "@/components/admin/MoneyInput";
@@ -18,8 +18,10 @@ type Donor = {
   id: string; makeId: string | null; modelId: string | null; generationId: string | null;
   make: string; model: string; generation: string; year: number | null; engine: string; mileage: number | null;
   note: string; photos: Photo[]; visible: boolean; parts: number; createdAt: string; dismantleReason: string;
+  /** П25: номер машины на площадке, выдаётся сам при заведении. */
+  yardNo?: number | null;
 };
-type Draft = Omit<Donor, "year" | "mileage" | "parts" | "createdAt"> & { year: string; mileage: string };
+type Draft = Omit<Donor, "year" | "mileage" | "parts" | "createdAt" | "yardNo"> & { year: string; mileage: string };
 /** П12: деньги по машине. Приходят только владельцу; у оператора null — сумм он не видит. */
 type Finance = { invested: number; sold: number; partsLeft: number; unitsLeft: number; partsSold: number; purchase: ExpenseView | null };
 
@@ -101,12 +103,13 @@ export function DonorsBoard({ donors, makes, finance = null, rates = { USD: null
             : <span className="admin-part-nophoto">нет фото</span>}
         </span>
         <div className="admin-tree-name">
-          <strong>{label(donor)}</strong>
+          <strong>{donor.yardNo ? <span data-donor-yard={donor.id}>№ {String(donor.yardNo).padStart(2, "0")} · </span> : null}{label(donor)}</strong>
           <small className="admin-muted">{[donor.engine, donor.mileage === null ? "" : `${donor.mileage.toLocaleString("ru-RU")} км`, `деталей: ${donor.parts}`, `заведён ${when(donor.createdAt)}`].filter(Boolean).join(" · ")}</small>
           {finance?.[donor.id] && <small data-donor-finance={donor.id}>Вложено {money(finance[donor.id].invested)} · продано {money(finance[donor.id].sold)} · осталось {finance[donor.id].partsLeft} {plural(finance[donor.id].partsLeft)}</small>}
         </div>
         {!donor.visible && <span className="admin-chip" data-status="closed">скрыт</span>}
         <div className="admin-tree-actions">
+          {donor.parts > 0 && <a aria-label="Бирки всех деталей" className="admin-icon-button" data-donor-labels={donor.id} href={`/admin/labels?donor=${encodeURIComponent(donor.id)}`} rel="noreferrer" target="_blank" title="Бирки всех деталей"><Printer size={16} /></a>}
           <button aria-label="Создать заметку" className="admin-icon-button" data-donor-note={donor.id} disabled={busy} onClick={() => void createNote(donor.id)} title="Создать заметку" type="button"><FileText size={16} /></button>
           {donor.visible && <Link aria-label="Открыть страницу машины" className="admin-icon-button" href={`/donors/${donor.id}`} target="_blank"><ExternalLink size={16} /></Link>}
           <button aria-label={donor.visible ? "Скрыть" : "Показать"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "save-donor", ...donor, year: donor.year ?? "", mileage: donor.mileage ?? "", visible: !donor.visible, photos: donor.photos }, donor.visible ? "Машина скрыта" : "Машина снова на сайте"))} type="button">{donor.visible ? <Eye size={16} /> : <EyeOff size={16} />}</button>

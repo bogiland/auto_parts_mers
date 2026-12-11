@@ -35,6 +35,9 @@ function categoryScore(category: SearchCategory, query: string) {
 function productScore(product: Product, query: string) {
   const article = normalizeArticle(query);
   if (article.length > 3 && normalizeArticle(product.sku) === article) return 1000;
+  // П25: складской код, который покупатель называет по телефону или вводит в поиск.
+  if (article.length > 3 && product.stockCode && normalizeArticle(product.stockCode) === article) return 1000;
+  if (article.length > 3 && product.stockCode && normalizeArticle(product.stockCode).includes(article)) return 800;
   if (normalizeArticle(product.sku).includes(article) && article.length > 3) return 800;
   if (normalizeArticle(product.oem ?? "") === article && article.length > 3) return 1000;
   if (normalizeArticle(product.oem ?? "").includes(article) && article.length > 3) return 800;
@@ -97,6 +100,7 @@ export async function getSuggestions(query: string): Promise<SearchSuggestionRes
       slug: product.id,
       name: product.name,
       sku: product.sku,
+      stockCode: product.stockCode ?? "",
       brand: product.brand,
       price: product.priceMdl,
       thumb: product.image,

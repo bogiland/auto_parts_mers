@@ -47,7 +47,7 @@ export async function SiteHeader({ hours }: SiteHeaderProps) {
             <div className="container-site flex h-full min-w-0 items-center justify-between">
               <CatalogButton mobile categories={categories} phone={primaryPhone} />
               <Link aria-label="NAA.md, главная" className="flex h-11 min-w-0 items-center" href="/">
-                <span className="relative block h-6 w-32 overflow-hidden"><Image alt="NAA.md" className="absolute top-1/2 h-auto w-full -translate-y-1/2" height={289} priority src="/images/brand/naa-logo-transparent.png" width={863} /></span>
+                <span className="relative block h-6 w-32 overflow-hidden">{/* П31: тот же размер копии, что у логотипа в подвале (160px): браузер скачивает его один раз. */}<Image alt="NAA.md" className="absolute top-1/2 h-auto w-full -translate-y-1/2" height={289} priority sizes="160px" src="/images/brand/naa-logo-transparent.png" width={863} /></span>
               </Link>
               <div className="flex shrink-0 items-center">
               <a aria-label={`Viber ${messenger.label}`} className="grid h-11 w-11 place-items-center rounded-ui text-white hover:bg-white/10" data-header-viber href={messenger.viber}><MessageCircle aria-hidden="true" size={20} /></a>

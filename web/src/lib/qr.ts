@@ -240,9 +240,9 @@ export function qrMatrix(text: string): boolean[][] {
 }
 
 /** Готовый SVG для чека: не зависит от внешних сервисов и печатается как есть. */
-export function qrSvg(text: string, pixels = 120) {
+export function qrSvg(text: string, pixels = 120, label = "QR-код со ссылкой на заказ") {
   const matrix = qrMatrix(text);
   const size = matrix.length + 8;
   const path = matrix.flatMap((row, y) => row.map((value, x) => (value ? `M${x + 4} ${y + 4}h1v1h-1z` : ""))).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${pixels}" height="${pixels}" shape-rendering="crispEdges" role="img" aria-label="QR-код со ссылкой на заказ"><rect width="${size}" height="${size}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${pixels}" height="${pixels}" shape-rendering="crispEdges" role="img" aria-label="${label.replace(/[<>&"]/g, "")}"><rect width="${size}" height="${size}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`;
 }

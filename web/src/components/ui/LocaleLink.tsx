@@ -16,12 +16,17 @@ export function useLocale(): Locale {
 
 type Props = ComponentProps<typeof NextLink>;
 
-export default function Link({ href, ...props }: Props) {
+/**
+ * П31: без предзагрузки по умолчанию. Страницы витрины динамические, и каждая видимая ссылка
+ * раньше давала запрос к серверу сразу после загрузки (на карточке — 30+ запросов), отнимая
+ * сеть и процессор телефона у первого экрана. Нужна предзагрузка — передать prefetch явно.
+ */
+export default function Link({ href, prefetch = false, ...props }: Props) {
   const lang = useLocale();
   const target = typeof href === "string" ? withLocale(href, lang)
     : href && typeof href === "object" && typeof href.pathname === "string" ? { ...href, pathname: withLocale(href.pathname, lang) }
     : href;
-  return <NextLink href={target} {...props} />;
+  return <NextLink href={target} prefetch={prefetch} {...props} />;
 }
 
 /** router.push/replace с языком. */

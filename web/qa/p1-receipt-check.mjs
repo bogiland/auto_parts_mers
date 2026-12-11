@@ -1,78 +1,67 @@
-// П1.3/П1.4 — чек по ссылке, срок и отзыв ссылки, фото выдачи, телефон в API.
-const BASE = "http://localhost:3000";
-const ORIGIN = { Origin: BASE };
-const PHONE = process.env.P1_PHONE ?? "+37360900011";
-const PASS = process.env.P1_PASS ?? process.env.NAA_QA_PASSWORD;
+// П1.3/П1.4 — чек по ссылке, фото выдачи, телефон в API.
+//   node qa/p1-receipt-check.mjs [http://localhost:3000]
+// П31: заказ создаётся тут же, с ответом «не робот», и доводится владельцем QA до «Выдан».
+// Раньше скрипт требовал номер готового заказа и кабинет П1 с неизвестным паролем и падал на старте.
+// Срок и отзыв ссылки — следующим шагом: node qa/p1-receipt-life-check.mjs <id заказа> [кругов].
+import { BASE, OWNER, call, database, humanMode, mask, mustHave, placeOrder, qaProduct, staffApi, staffLogin, visitor } from "./lib/qa-kit.mjs";
+
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const PHONE = "+37360666861";
+const { db, q } = await database();
+const product = await qaProduct(q);
+const say = (line) => console.log(line);
 
-const jar = () => ({ cookies: new Map() });
-function store(j, res) {
-  for (const raw of res.headers.getSetCookie?.() ?? []) {
-    const [pair] = raw.split(";");
-    const i = pair.indexOf("=");
-    if (i > 0) j.cookies.set(pair.slice(0, i).trim(), pair.slice(i + 1).trim());
-  }
-}
-const header = (j) => [...j.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
-async function call(j, path, init = {}) {
-  const headers = { ...ORIGIN, ...(init.headers ?? {}) };
-  const c = j ? header(j) : "";
-  if (c) headers.Cookie = c;
-  if (init.body) headers["Content-Type"] = "application/json";
-  const res = await fetch(BASE + path, { ...init, headers, redirect: "manual" });
-  if (j) store(j, res);
-  return res;
-}
-const staffPost = (j, body) => call(j, "/api/staff/orders", { method: "POST", body: JSON.stringify(body) });
+const buyer = await visitor();
+const placed = await placeOrder(buyer, crypto.randomUUID(), { product, phone: PHONE, name: "Проверка П1 чек", comment: "автопроверка П1, чек", delivery: "delivery", address: "Слободзея, ул. Проверочная 1" });
+mustHave(placed.number ? 1 : 0, `заказ для проверки чека (ответ ${placed.status} ${placed.data.message ?? ""})`);
+const orderId = Number(placed.number) - 1000; // номер заказа = id + 1000
+say(`Сервер ${BASE}; заказ № ${placed.number} (id ${orderId}), телефон ${mask(PHONE)}; владелец ${mask(OWNER)}`);
 
-const out = [];
-const say = (s) => { out.push(s); console.log(s); };
-
-const staff = jar();
-const login = await call(staff, "/api/staff/login", { method: "POST", body: JSON.stringify({ phone: PHONE, password: PASS }) });
-if (login.status !== 200) { console.error("Сотрудник не вошёл:", login.status); process.exit(1); }
-
-// Берём свой проверочный заказ и доводим его до «Выдан».
-const orderId = Number(process.argv[2]);
-let detail = await (await staffPost(staff, { action: "order-detail", id: orderId })).json();
+const staff = await staffLogin(OWNER);
+let { order } = await staffApi(staff, "orders", { action: "order-detail", id: orderId });
 say(`\n### Телефон в обычном ответе API заказов`);
-say(`  в ответе order-detail есть поле phone: ${Object.prototype.hasOwnProperty.call(detail.order, "phone")}; маска: ${detail.order.phoneMasked}`);
-const revealed = await (await staffPost(staff, { action: "order-phone", id: orderId })).json();
-say(`  полный номер отдаётся отдельным действием order-phone: ${revealed.ok === true}`);
+say(`  в ответе order-detail есть поле phone: ${Object.prototype.hasOwnProperty.call(order, "phone")}; маска: ${order.phoneMasked}`);
+const revealed = await staffApi(staff, "orders", { action: "order-phone", id: orderId });
+say(`  полный номер отдаётся отдельным действием order-phone: ${revealed.ok === true || Boolean(revealed.phone)}`);
 
-let guard = 0;
-while (detail.order.status !== "issued" && guard++ < 6) {
-  const next = detail.order.next.find((s) => !["cancelled", "returned"].includes(s));
+for (let guard = 0; order.status !== "issued" && guard < 6; guard++) {
+  const next = order.next.find((status) => !["cancelled", "returned"].includes(status));
   if (!next) break;
-  await staffPost(staff, { action: "order-status", id: orderId, status: next, version: detail.order.version, comment: "проверка П1" });
-  detail = await (await staffPost(staff, { action: "order-detail", id: orderId })).json();
+  await staffApi(staff, "orders", { action: "order-status", id: orderId, status: next, version: order.version, comment: "проверка П1" });
+  ({ order } = await staffApi(staff, "orders", { action: "order-detail", id: orderId }));
 }
-say(`\n  статус заказа № ${detail.order.number}: ${detail.order.status}`);
+say(`\n  статус заказа № ${order.number}: ${order.status}`);
+mustHave(order.status === "issued" ? 1 : 0, "выданный заказ");
 
-// Фото выдачи
-const photos = await (await staffPost(staff, { action: "issue-photos", id: orderId, photos: [{ src: PNG, closeup: false }], version: detail.order.version })).json();
+const photos = await staffApi(staff, "orders", { action: "issue-photos", id: orderId, photos: [{ src: PNG, closeup: false }], version: order.version });
 const photoUrl = photos.photos?.[0]?.src ?? "";
 const photoAnon = await fetch(BASE + photoUrl, { redirect: "manual" });
 const photoStaff = await call(staff, photoUrl);
 say(`\n### Фото выдачи`);
 say(`  адрес фото: ${photoUrl.replace(/[a-f0-9]{32}/, "<файл>")}`);
-say(`  без входа: ${photoAnon.status} · сотруднику: ${photoStaff.status}`);
-say(`  лежит вне public: ${!photoUrl.startsWith("/uploads/")}`);
+say(`  без входа: ${photoAnon.status} · сотруднику: ${photoStaff.status} · лежит вне public: ${!photoUrl.startsWith("/uploads/")}`);
 
-detail = await (await staffPost(staff, { action: "order-detail", id: orderId })).json();
-const receipt = await (await staffPost(staff, { action: "receipt", id: orderId, version: detail.order.version })).json();
+({ order } = await staffApi(staff, "orders", { action: "order-detail", id: orderId }));
+const receipt = await staffApi(staff, "orders", { action: "receipt", id: orderId, version: order.version });
 const token = receipt.token;
+mustHave(token ? 1 : 0, "чек по ссылке");
 say(`\n### Чек по ссылке`);
 say(`  чек сформирован: ${receipt.ok === true} · срок до ${receipt.expiresAt ?? "—"}`);
-
-const anon = await fetch(`${BASE}/receipt/${token}`, { redirect: "manual" });
+const anon = await fetch(`${BASE}/ru/receipt/${token}`, { redirect: "manual" });
 const anonHtml = await anon.text();
-const asStaff = await call(staff, `/receipt/${token}`);
+const asStaff = await call(staff, `/ru/receipt/${token}`);
 const staffHtml = await asStaff.text();
-const fullPhone = detail.order.phoneMasked;
-const realPhone = revealed.phone ?? "";
-say(`  гость: ${anon.status}; видит полный телефон: ${anonHtml.includes(realPhone)}; видит адрес заказа: ${Boolean(detail.order.address) && anonHtml.includes(detail.order.address)}; видит имя: ${anonHtml.includes(detail.order.name)}`);
+const realPhone = revealed.phone ?? PHONE;
+const problems = [];
+if (anon.status !== 200) problems.push(`гость не открыл чек: ${anon.status}`);
+if (anonHtml.includes(realPhone)) problems.push("гость видит полный телефон");
+if (!/no-store/.test(anon.headers.get("cache-control") ?? "")) problems.push("чек кэшируется");
+if (photoAnon.status === 200) problems.push("фото выдачи открывается без входа");
+say(`  гость: ${anon.status}; видит полный телефон: ${anonHtml.includes(realPhone)}; видит адрес заказа: ${anonHtml.includes("Проверочная")}`);
 say(`  сотрудник: ${asStaff.status}; видит полный телефон: ${staffHtml.includes(realPhone)}`);
 say(`  заголовки гостю: cache-control=${anon.headers.get("cache-control")}; referrer-policy=${anon.headers.get("referrer-policy")}`);
-
-console.log(`\nRECEIPT_TOKEN=${token}\nORDER_VERSION_HINT=${detail.order.version}`);
+say(`\nПроверка «не робот»: ${humanMode()}`);
+say(`Проблем: ${problems.length}${problems.length ? " — " + problems.join("; ") : ""}`);
+console.log(`\nORDER_ID=${orderId}\nORDER_NUMBER=${placed.number}`);
+await db.end();
+process.exitCode = problems.length ? 1 : 0;

@@ -16,6 +16,7 @@
 # next.js
 /.next/
 /.next-qa/
+/.next-p31/
 /out/
 
 # production
