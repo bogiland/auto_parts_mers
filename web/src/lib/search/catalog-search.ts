@@ -2,6 +2,8 @@ import { searchCandidates, visibleBrandNames } from "@/lib/catalog-sql";
 import { getLiveHomepage } from "@/lib/live-catalog";
 import type { Product } from "@/domain/catalog";
 
+import { normalizeStockCode } from "@/lib/stock-code";
+
 import { normalizeArticle, normalizeQuery, parseQuery } from "./query";
 import type { SearchBrand, SearchCategory, SearchSuggestionResponse } from "./types";
 
@@ -32,12 +34,16 @@ function categoryScore(category: SearchCategory, query: string) {
   return containsEveryToken(`${category.name} ${category.path}`, normalized) ? 50 : 0;
 }
 
-function productScore(product: Product, query: string) {
+function productScore(product: Product, query: string, stockCode = "") {
   const article = normalizeArticle(query);
   if (article.length > 3 && normalizeArticle(product.sku) === article) return 1000;
   // П25: складской код, который покупатель называет по телефону или вводит в поиск.
-  if (article.length > 3 && product.stockCode && normalizeArticle(product.stockCode) === article) return 1000;
-  if (article.length > 3 && product.stockCode && normalizeArticle(product.stockCode).includes(article)) return 800;
+  // Ищем по коду всегда (searchCode), показываем — только если включено в настройках (stockCode).
+  // Кириллица-двойник (М212А) приводится к латинице, как при вводе кода в админке.
+  const code = normalizeArticle(normalizeStockCode(query));
+  const own = normalizeArticle(stockCode || product.stockCode || "");
+  if (code.length > 3 && own && own === code) return 1000;
+  if (code.length > 3 && own && own.includes(code)) return 800;
   if (normalizeArticle(product.sku).includes(article) && article.length > 3) return 800;
   if (normalizeArticle(product.oem ?? "") === article && article.length > 3) return 1000;
   if (normalizeArticle(product.oem ?? "").includes(article) && article.length > 3) return 800;
@@ -58,7 +64,7 @@ export async function searchCatalog(query: string) {
   // Порядок и отбор — прежние: productScore ниже.
   const parsed = parseQuery(query);
   const searchedForCandidates = parsed.text || parsed.normalized;
-  const [homepage, candidates, brandNames] = await Promise.all([
+  const [homepage, { products: candidates, codes }, brandNames] = await Promise.all([
     getLiveHomepage(),
     searchCandidates(searchTokens(searchedForCandidates), normalizeArticle(searchedForCandidates)),
     visibleBrandNames(),
@@ -71,7 +77,7 @@ export async function searchCatalog(query: string) {
   }));
   const searchedText = parsed.text || parsed.normalized;
   const filteredProducts = products
-    .map((product) => ({ product, score: productScore(product, searchedText) }))
+    .map((product) => ({ product, score: productScore(product, searchedText, codes.get(product.id)) }))
     .filter((item) => item.score > 0)
     .filter(({ product }) => !parsed.brand || normalizeQuery(product.brand) === parsed.brand)
     .sort((left, right) => right.score - left.score)

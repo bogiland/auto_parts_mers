@@ -13,7 +13,7 @@ import { getHomepage } from "@/lib/catalog-gateway";
 import { getLiveHomepage } from "@/lib/live-catalog";
 import { categorySlugFromPath, type SearchParamsRecord } from "@/lib/catalog-listing";
 import { showroomMake, showroomVehicles } from "@/lib/vehicles-db";
-import { findPublicCategory, listBrands } from "@/lib/reference-db";
+import { findPublicCategory, storefrontBrands } from "@/lib/reference-db";
 import { categoriesForDirection, categoryHref, categoryBasePath } from "@/data/directions.seed";
 import { publicCategories } from "@/lib/reference-db";
 import { bodyLanding } from "@/lib/body-landing";
@@ -99,7 +99,7 @@ export default async function CatalogCategoryPage({ params, searchParams }: Cata
     const scope = await findPublicCategory(directionSlug);
     content = <CatalogResultsPage categoryName={direction.name} homepage={homepage} ownCategoryId={scope && scope.status === "ok" ? scope.id : undefined} pathOverride={here} searchParams={query} />;
   } else if (directionSlug !== "legkovye" && first === "brands" && categoryPath.length === 1) {
-    const own = await listBrands();
+    const own = await storefrontBrands();
     const names = own.length ? own.map((brand) => brand.name) : direction.slug === "avtohimiya" ? direction.brands : [];
     content = <main className="container-site section-stack bg-surface-2 pb-12 pt-4"><section className="rounded-ui bg-white p-4 desktop:p-6"><h1 className="text-section font-bold text-ink">Бренды: {direction.name}</h1><div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4 desktop:grid-cols-5">{names.map((name) => <Link className="rounded-ui p-3 text-body font-bold text-ink hover:bg-surface-2" href={`/catalog/${directionSlug}/all?brand=${encodeURIComponent(name)}`} key={name}>{name}</Link>)}</div></section></main>;
   } else if (directionSlug !== "legkovye" && first === "categories" && categoryPath.length === 1) {

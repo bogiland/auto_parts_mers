@@ -214,17 +214,25 @@ export async function productsByIds(ids: string[]): Promise<Product[]> {
 }
 
 /** Кандидаты для подсказок поиска: любая из частей запроса или номер. Точный порядок — в JS (productScore). */
-export async function searchCandidates(tokens: string[], article: string, limit = 300): Promise<Product[]> {
+/**
+ * Кандидаты поиска сайта. `codes` — складские коды найденных деталей (П25) только для серверного подсчёта
+ * релевантности: в Product их нет, чтобы код не уходил на страницу, когда показ кода выключен в настройках.
+ */
+export async function searchCandidates(tokens: string[], article: string, limit = 300): Promise<{ products: Product[]; codes: Map<string, string> }> {
   const q = new Params();
   const normalized = `regexp_replace(${lowerSql(`concat_ws(' ', p.name, COALESCE(b.name, ''), COALESCE(p.sku, p.id), COALESCE(p.stock_code, ''), COALESCE(p.oem_number, ''))`)}, '[._-]+', ' ', 'g')`;
   const any = tokens.map((token) => `strpos(${normalized}, ${q.add(token)}) > 0`);
   if (article.length > 3) {
     const value = q.add(article);
     any.push(`strpos(${compactSql("COALESCE(p.sku, p.id)")}, ${value}) > 0`, `strpos(${compactSql("COALESCE(p.stock_code, '')")}, ${value}) > 0`, `strpos(${compactSql("COALESCE(p.oem_number, '')")}, ${value}) > 0`);
+    // Код, набранный кириллицей-двойником (М212А), ищем и в латинице.
+    const latin = normalizeStockCode(article).toLowerCase();
+    if (latin !== article) any.push(`strpos(${compactSql("COALESCE(p.stock_code, '')")}, ${q.add(latin)}) > 0`);
   }
-  if (!any.length) return [];
+  if (!any.length) return { products: [], codes: new Map() };
   const rows = await many<PartDbRow>(`SELECT ${partColumns} ${partFrom} WHERE ${visible()} AND (${any.join(" OR ")}) ORDER BY COALESCE(p.created_at, '') DESC LIMIT ${limit}`, q.values);
-  return toProducts(rows);
+  const codes = new Map(rows.filter((row) => row.stock_code).map((row) => [String(row.id), String(row.stock_code)]));
+  return { products: await toProducts(rows), codes };
 }
 
 /** Бренды деталей на витрине — для подсказок поиска. */

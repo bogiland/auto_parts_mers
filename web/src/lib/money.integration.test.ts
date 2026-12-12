@@ -20,7 +20,7 @@ beforeAll(async () => {
   admin = new pg.Client({ connectionString: base }); await admin.connect(); await admin.query(`CREATE SCHEMA ${schema}`);
   const url = new URL(base); url.searchParams.set("options", `-c search_path=${schema}`); process.env.DATABASE_URL = url.toString();
   db = await import("./db");
-  await db.pool().query(readFileSync("db/schema.sql", "utf8")); await db.pool().query(readFileSync("db/operations.sql", "utf8"));
+  await db.pool().query(readFileSync("db/schema.sql", "utf8")); await db.pool().query(readFileSync("db/operations.sql", "utf8")); for (const file of ["db/p24-marketplace.sql", "db/p25-stock-code.sql", "db/p31-brand-hidden.sql"]) await db.pool().query(readFileSync(file, "utf8"));
   orders = await import("./orders-db"); money = await import("./money-db");
   const a = await db.one<{ id: number }>("INSERT INTO staff_users(name,phone,role) VALUES('QA Владелец','+37377700101','owner') RETURNING id");
   const b = await db.one<{ id: number }>("INSERT INTO staff_users(name,phone,role) VALUES('QA Оператор','+37377700102','operator') RETURNING id");

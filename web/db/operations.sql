@@ -404,7 +404,7 @@ DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['catalog_products','donors'] LOOP
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=t AND column_name='updated_at') THEN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=t AND column_name='updated_at') THEN
       EXECUTE format('ALTER TABLE %I ADD COLUMN updated_at timestamptz', t);
       EXECUTE format($q$UPDATE %I SET updated_at = COALESCE(NULLIF(created_at, '')::timestamptz, now())$q$, t);
       EXECUTE format('ALTER TABLE %I ALTER COLUMN updated_at SET DEFAULT now()', t);
@@ -419,7 +419,7 @@ ALTER TABLE donors ADD COLUMN IF NOT EXISTS dismantle_reason text NOT NULL DEFAU
 -- Дата обновления статьи — для dateModified в разметке Article. У старых статей берётся дата публикации.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='news_articles' AND column_name='updated_at') THEN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='news_articles' AND column_name='updated_at') THEN
     ALTER TABLE news_articles ADD COLUMN updated_at timestamptz;
     UPDATE news_articles SET updated_at = published_at;
     ALTER TABLE news_articles ALTER COLUMN updated_at SET DEFAULT now();

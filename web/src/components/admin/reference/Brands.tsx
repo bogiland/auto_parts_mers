@@ -3,7 +3,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Pencil, Plus, Trash, X } from "lucide-react";
+import { Eye, EyeOff, Pencil, Plus, Trash, X } from "lucide-react";
 import { SingleImageField } from "@/components/admin/ImagePicker";
 import type { PartBrand } from "@/lib/reference-db";
 import { referenceAction } from "./reference-client";
@@ -32,9 +32,10 @@ export function Brands({ brands }: { brands: PartBrand[] }) {
       {brands.map((brand) => <div className="admin-card admin-row admin-sub-card" key={brand.id}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {brand.logo ? <img alt="" className="admin-brand-logo" src={brand.logo} /> : <span className="admin-tree-spacer" />}
-        <div className="admin-tree-name"><strong>{brand.name}</strong>{brand.description && <small className="admin-muted">{brand.description}</small>}</div>
+        <div className="admin-tree-name"><strong>{brand.name}</strong>{brand.hidden && <small className="admin-muted">Снят с витрины</small>}{brand.description && <small className="admin-muted">{brand.description}</small>}</div>
         <div className="admin-tree-actions">
           <button aria-label="Изменить" className="admin-icon-button" onClick={() => { setDraft({ ...brand }); setError(""); }} type="button"><Pencil size={16} /></button>
+          <button aria-label={brand.hidden ? "Вернуть на витрину" : "Снять с витрины"} className="admin-icon-button" disabled={busy} onClick={async () => void (await run({ action: "brand-visibility", id: brand.id, hidden: !brand.hidden }, brand.hidden ? "Бренд на витрине" : "Бренд снят с витрины"))} title={brand.hidden ? "Вернуть на витрину" : "Снять с витрины"} type="button">{brand.hidden ? <Eye size={16} /> : <EyeOff size={16} />}</button>
           <button aria-label="Удалить" className="admin-icon-button" disabled={busy} onClick={async () => { if (window.confirm(`Удалить бренд «${brand.name}»?`)) void (await run({ action: "delete-brand", id: brand.id }, "Бренд удалён")); }} type="button"><Trash size={16} /></button>
         </div>
       </div>)}

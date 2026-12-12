@@ -12,8 +12,11 @@ import { writeFileSync } from "node:fs";
 
 /** [было, стало]: сначала длинные фразы, потом короткие. */
 const pairs = [
-  ["На площадке около 150 машин-доноров, многие стоят в сборе, вместе с мотором и коробкой.", "Многие машины стоят в сборе, вместе с мотором и коробкой."],
-  ["În parcare sunt circa 150 de automobile donatoare, multe sunt întregi, cu motor și cutie de viteze.", "Multe mașini sunt întregi, cu motor și cutie de viteze."],
+  // Без числа фраза теряет смысл: убираем её целиком, новый текст даст владелец (место перечислено в отчёте).
+  ["На площадке около 150 машин-доноров, многие стоят в сборе, вместе с мотором и коробкой. ", ""],
+  ["На площадке около 150 машин-доноров, многие стоят в сборе, вместе с мотором и коробкой.", ""],
+  ["În parcare sunt circa 150 de automobile donatoare, multe sunt întregi, cu motor și cutie de viteze. ", ""],
+  ["În parcare sunt circa 150 de automobile donatoare, multe sunt întregi, cu motor și cutie de viteze.", ""],
   ["- Детали примерно с 150 машин-доноров. Многие машины стоят в сборе", "- Детали с машин-доноров. Многие машины стоят в сборе"],
   ["- Piese de pe aproximativ 150 de automobile donatoare. Multe mașini sunt întregi", "- Piese de pe automobile donatoare. Multe mașini sunt întregi"],
   ["б/у детали примерно со 150 машин-доноров", "б/у детали с машин-доноров"],

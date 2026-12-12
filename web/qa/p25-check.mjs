@@ -116,18 +116,34 @@ const autoSearch = await staffApi(owner, "orders", { action: "search-parts", que
 record("Заказ: код без дефисов тоже находится", autoSearch.parts?.some((p) => p.id === secondId), `${autoCode.replace(/-/g, "").toLowerCase()} → ${autoSearch.parts?.length ?? 0} строк`);
 const suggest = await (await fetch(`${BASE}/api/search/suggest?q=M212A`)).json().catch(() => ({}));
 record("Сайт: подсказки поиска находят M212A", suggest.products?.some((p) => p.id === firstId), `${suggest.products?.length ?? 0} деталей в подсказке`);
-const site = await (await fetch(`${BASE}/ru/search?q=${encodeURIComponent("М212А")}`)).text();
-record("Сайт: поиск кириллицей «М212А» находит деталь", site.includes("Код: M212A"), site.includes("Код: M212A") ? "найдена" : "не найдена");
-
-// 5. Карточка сайта.
 const [{ slug }] = await q("SELECT slug FROM catalog_products WHERE id=$1", [firstId]);
-const card = await ctx.newPage();
-await card.goto(`${BASE}/ru/products/${slug}`, { waitUntil: "networkidle" });
-const codeRow = (await card.locator("[data-stock-code]").textContent().catch(() => ""))?.replace(/\s+/g, " ").trim();
-await card.locator("[data-stock-code]").scrollIntoViewIfNeeded().catch(() => {});
-await card.screenshot({ path: `${OUT}/3-product-code-390.png` });
-record("Карточка сайта показывает «Код M212A»", /Код\s*M212A/.test(codeRow ?? ""), codeRow ?? "—");
-await card.close();
+const site = await (await fetch(`${BASE}/ru/search?q=${encodeURIComponent("М212А")}`)).text();
+record("Сайт: поиск кириллицей «М212А» находит деталь", site.includes(`/products/${slug}`), site.includes(`/products/${slug}`) ? "найдена" : "не найдена");
+
+// 5. Карточка сайта: показ кода выключен по умолчанию, включается в настройках.
+// Код не должен уходить на страницу и в данные страницы, пока показ выключен.
+const [{ value: settingsBefore }] = await q("SELECT value FROM settings WHERE id=1");
+const cardCode = async (shot) => {
+  const card = await ctx.newPage();
+  await card.goto(`${BASE}/ru/products/${slug}`, { waitUntil: "networkidle" });
+  const html = await card.content();
+  const row = (await card.locator("[data-stock-code]").textContent().catch(() => ""))?.replace(/\s+/g, " ").trim();
+  if (shot) {
+    await card.locator("[data-stock-code]").evaluate((el) => { for (let n = el; n; n = n.parentElement) if (n.tagName === "DETAILS") n.open = true; el.scrollIntoView({ block: "center" }); }).catch(() => {});
+    await card.screenshot({ path: `${OUT}/3-product-code-390.png` });
+  }
+  await card.close();
+  return { row: row ?? "", inHtml: html.includes("M212A") };
+};
+try {
+  const off = await cardCode(false);
+  record("По умолчанию код на карточке не показан и не попал в страницу", !off.row && !off.inHtml, off.row || (off.inHtml ? "M212A есть в HTML" : "нет"));
+  await q(`UPDATE settings SET value = jsonb_set(value::jsonb, '{stockCode}', COALESCE(value::jsonb->'stockCode', '{}'::jsonb) || '{"showOnSite":true}'::jsonb)::text WHERE id=1`);
+  const on = await cardCode(true);
+  record("Переключатель включён: карточка показывает «Код M212A»", /Код\s*M212A/.test(on.row), on.row || "—");
+} finally {
+  await q("UPDATE settings SET value = $1 WHERE id=1", [settingsBefore]);
+}
 
 // 6. Бирки: PDF 58×40 (по бирке на страницу) и A4.
 const desktop = await browser.newContext({ viewport: { width: 1200, height: 900 } });

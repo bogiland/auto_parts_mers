@@ -47,6 +47,7 @@ beforeAll(async () => {
   db = await import("./db");
   await db.pool().query(readFileSync("db/schema.sql", "utf8"));
   await db.pool().query(readFileSync("db/operations.sql", "utf8"));
+  for (const file of ["db/p24-marketplace.sql", "db/p25-stock-code.sql", "db/p31-brand-hidden.sql"]) await db.pool().query(readFileSync(file, "utf8"));
   crm = await import("./crm");
   bot = await import("./telegram");
   orders = await import("./orders-db");

@@ -30,9 +30,9 @@ const parts = await q(`SELECT p.id FROM catalog_products p LEFT JOIN donors d ON
   WHERE p.hidden = 0 AND (p.donor_id = 'donor-43177a4e703f' OR p.name LIKE 'xssmxep9bji%' OR p.demo_tag IN ('p12-qa','p31-qa-xss'${own ? ",'p31-qa'" : ""}) OR d.demo_tag = 'p12-qa'
     OR EXISTS (SELECT 1 FROM staff_audit a WHERE a.action = 'Добавление детали' AND a.actor_name LIKE 'Проверка%' AND strpos(a.details, p.id) > 0)
     OR ${byQa("Новый донор", "p.donor_id || ':'")})`);
-const brands = await q("SELECT id FROM ref_brands WHERE name LIKE 'xssmxep9bji%'");
+const brands = await q("SELECT id FROM ref_brands WHERE name LIKE 'xssmxep9bji%' AND NOT hidden");
 
-console.log(`Заказов к откату: ${orders.length} (выданных — ${orders.filter((o) => o.status === "issued").length}); заявок закрыть: ${inquiries.length}; деталей снять с витрины: ${parts.length}; машин скрыть: ${donors.length}; брендов xss удалить: ${brands.length}`);
+console.log(`Заказов к откату: ${orders.length} (выданных — ${orders.filter((o) => o.status === "issued").length}); заявок закрыть: ${inquiries.length}; деталей снять с витрины: ${parts.length}; машин скрыть: ${donors.length}; брендов xss снять с витрины: ${brands.length}`);
 if (!apply) { console.log("Это предпросмотр. Выполнить: node qa/p31-rollback.mjs --apply"); await db.end(); process.exit(0); }
 
 const owner = await staffLogin(OWNER);
@@ -62,8 +62,8 @@ for (const { id } of donors) {
     donorsHidden++;
   } catch (error) { done.failed.push(`машина ${id}: ${error.message}`); }
 }
-let brandsDeleted = 0;
-for (const { id } of brands) if ((await call(owner, "/api/staff/reference", { method: "POST", body: JSON.stringify({ action: "delete-brand", id }) })).status === 200) brandsDeleted++;
+let brandsHidden = 0;
+for (const { id } of brands) if ((await call(owner, "/api/staff/reference", { method: "POST", body: JSON.stringify({ action: "brand-visibility", id, hidden: true }) })).status === 200) brandsHidden++;
 // Баннер «QA П16…»: выключается той же формой, что у владельца (запись и отчёт остаются).
 const adsList = await (await call(owner, "/api/staff/ads")).json().catch(() => ({ banners: [] }));
 let bannersOff = 0;
@@ -73,6 +73,6 @@ for (const banner of adsList.banners ?? []) {
   if (res.status === 200) bannersOff++; else done.failed.push(`баннер ${banner.id}: ${res.status}`);
 }
 console.log(`Отменено заказов: ${done.cancelled.length} (№ ${done.cancelled.join(", ") || "—"}); возвратов: ${done.returned.length} (№ ${done.returned.join(", ") || "—"})`);
-console.log(`Заявок закрыто: ${inquiries.length}; деталей снято с витрины: ${hidden}; машин скрыто: ${donorsHidden}; брендов xss удалено: ${brandsDeleted}; баннеров выключено: ${bannersOff}`);
+console.log(`Заявок закрыто: ${inquiries.length}; деталей снято с витрины: ${hidden}; машин скрыто: ${donorsHidden}; брендов xss снято с витрины (строки не удаляются): ${brandsHidden}; баннеров выключено: ${bannersOff}`);
 console.log(`Ошибок: ${done.failed.length}${done.failed.length ? " — " + done.failed.join("; ") : ""}`);
 await db.end();

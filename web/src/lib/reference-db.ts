@@ -365,11 +365,24 @@ export async function deleteVehicle(actor: Staff, level: "make" | "model" | "gen
 
 /* ---------- Бренды новых запчастей ---------- */
 
-export type PartBrand = { seoText?: string; id: string; name: string; logo: string; description: string };
+export type PartBrand = { seoText?: string; id: string; name: string; logo: string; description: string; hidden?: boolean };
 
+/** Все бренды (админка). Для витрины — `storefrontBrands()`: снятые с витрины не показываются. */
 export async function listBrands(): Promise<PartBrand[]> {
   const rows = await many("SELECT * FROM ref_brands ORDER BY sort_order, name");
-  return rows.map((row) => ({ id: String(row.id), name: String(row.name), logo: String(row.logo), description: String(row.description), seoText: String(row.seo_text ?? "") }));
+  return rows.map((row) => ({ id: String(row.id), name: String(row.name), logo: String(row.logo), description: String(row.description), seoText: String(row.seo_text ?? ""), hidden: row.hidden === true }));
+}
+
+export async function storefrontBrands(): Promise<PartBrand[]> {
+  return (await listBrands()).filter((brand) => !brand.hidden);
+}
+
+/** Снять бренд с витрины или вернуть: строка и связи с деталями остаются. */
+export async function setBrandHidden(actor: Staff, id: string, hidden: boolean) {
+  const row = await one("SELECT name FROM ref_brands WHERE id = $1", [id]);
+  if (!row) throw new Error("Бренд не найден.");
+  await run("UPDATE ref_brands SET hidden = $1 WHERE id = $2", [hidden, id]);
+  await audit(actor, hidden ? "Бренд снят с витрины" : "Бренд возвращён на витрину", `${id}: ${row.name}`);
 }
 
 export async function saveBrand(actor: Staff, input: Record<string, unknown>) {
@@ -470,7 +483,7 @@ export async function findPublicCategory(slug: string): Promise<CategoryLookup> 
 }
 
 export async function publicBrands() {
-  return (await listBrands()).filter((brand) => brand.logo || brand.description);
+  return (await storefrontBrands()).filter((brand) => brand.logo || brand.description);
 }
 
 async function saveSeoText(table: "ref_categories" | "ref_generations" | "ref_brands", id: string, input: Record<string, unknown>) {

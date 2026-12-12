@@ -2,7 +2,7 @@ import { bodyFailure, bodyLimits, humanOrFallback, readJson } from "@/lib/http";
 import { cookies } from "next/headers";
 import { cookieName, sameOrigin } from "@/lib/staff-auth";
 import { session } from "@/lib/staff-db";
-import { deleteBrand, deleteCategory, deletePartType, deleteVehicle, moveCategory, saveBrand, saveCategory, saveGeneration, saveMake, saveModel, savePartType } from "@/lib/reference-db";
+import { deleteBrand, deleteCategory, deletePartType, deleteVehicle, moveCategory, saveBrand, saveCategory, saveGeneration, saveMake, saveModel, savePartType, setBrandHidden } from "@/lib/reference-db";
 
 // Проверки с предикатом: после них тип значения известен и приведения не нужны.
 const isIndex = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0;
@@ -43,6 +43,7 @@ export async function POST(request: Request) {
         break;
       }
       case "save-brand": return Response.json({ ok: true, id: (await saveBrand(actor, body)) }, { headers: { "Cache-Control": "no-store" } });
+      case "brand-visibility": { if (!id) return new Response(null, { status: 400 }); await setBrandHidden(actor, id, body.hidden === true); break; }
       case "delete-brand": { if (!id) return new Response(null, { status: 400 }); (await deleteBrand(actor, id)); break; }
       default: return new Response(null, { status: 400 });
     }

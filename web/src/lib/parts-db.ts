@@ -244,7 +244,7 @@ export const donorTitleSql = `CASE WHEN d2.id IS NULL THEN '' ELSE trim(d2.make 
 export const partColumns = `p.*, b.name AS brand_name, ${donorTitleSql} AS donor_title,
   d2.make AS donor_make, d2.model AS donor_model, d2.generation AS donor_generation, d2.year AS donor_year, d2.engine AS donor_engine,
   t.name_ru AS type_name, t.return_restricted AS type_return, t.consumable AS type_consumable,
-  CASE WHEN EXISTS (SELECT 1 FROM settings WHERE id = 1 AND value ~ '"showOnSite"[[:space:]]*:[[:space:]]*false') THEN '' ELSE COALESCE(p.stock_code, '') END AS public_code`;
+  CASE WHEN EXISTS (SELECT 1 FROM settings WHERE id = 1 AND value ~ '"showOnSite"[[:space:]]*:[[:space:]]*true') THEN COALESCE(p.stock_code, '') ELSE '' END AS public_code`;
 // ↑ Текстом, без value::jsonb: битая строка настроек не должна ронять все запросы деталей (как и в loadSettings).
 const partSelect = `SELECT ${partColumns} ${partFrom}`;
 
@@ -389,7 +389,7 @@ export type NewPartResult = { id: string; sku: string; stockCode: string; name: 
 export type StockCodeSettings = { template: string; showOnSite: boolean };
 export async function stockCodeSettings(): Promise<StockCodeSettings> {
   const stored = (await getSettings() as { stockCode?: Partial<StockCodeSettings> }).stockCode ?? {};
-  return { template: stored.template || defaultStockCodeTemplate, showOnSite: stored.showOnSite !== false };
+  return { template: stored.template || defaultStockCodeTemplate, showOnSite: stored.showOnSite === true };
 }
 
 /** Деталь с этим кодом (без учёта регистра), кроме самой себя. Для предупреждения со ссылкой. */

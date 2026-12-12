@@ -19,7 +19,7 @@ beforeAll(async()=>{
  savedBotToken=process.env.TELEGRAM_BOT_TOKEN;delete process.env.TELEGRAM_BOT_TOKEN;
  const base=process.env.DATABASE_URL!;admin=new pg.Client({connectionString:base});await admin.connect();await admin.query(`CREATE SCHEMA ${schema}`);
  const url=new URL(base);url.searchParams.set('options',`-c search_path=${schema}`);process.env.DATABASE_URL=url.toString();
- db=await import('./db');await db.pool().query(readFileSync('db/schema.sql','utf8'));await db.pool().query(readFileSync('db/operations.sql','utf8'));
+ db=await import('./db');await db.pool().query(readFileSync('db/schema.sql','utf8'));await db.pool().query(readFileSync('db/operations.sql','utf8')); for (const file of ["db/p24-marketplace.sql", "db/p25-stock-code.sql", "db/p31-brand-hidden.sql"]) await db.pool().query(readFileSync(file, "utf8"));
  crm=await import('./crm');bot=await import('./telegram');orders=await import('./orders-db');
  const row=await db.one<{id:number}>("INSERT INTO staff_users(name,phone,role) VALUES('QA Owner','+37377700001','owner') RETURNING id");actor={id:row!.id,name:'QA Owner',phone:'+37377700001',role:'owner'};
  await db.run("INSERT INTO catalog_products(id,name,sku,price_mdl,stock,price_mode,location) VALUES($1,'Фара тестовая','QA-001',500,1,'fixed','А-1')",[product]);

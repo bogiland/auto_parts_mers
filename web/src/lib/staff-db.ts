@@ -372,7 +372,7 @@ export async function updateSettings(actor: Staff, input: Record<string, unknown
   const template = typeof input.stockCodeTemplate === "string" && input.stockCodeTemplate.trim() ? input.stockCodeTemplate.trim() : currentCode.template ?? defaultStockCodeTemplate;
   const templateError = templateProblem(template);
   if (templateError) throw new HumanError(templateError);
-  const stockCode = { template, showOnSite: input.stockCodeForm ? input.stockCodeShow === true || input.stockCodeShow === "on" : currentCode.showOnSite !== false };
+  const stockCode = { template, showOnSite: input.stockCodeForm ? input.stockCodeShow === true || input.stockCodeShow === "on" : currentCode.showOnSite === true };
   const phonePmr = input.phonePmr;
   const phoneMoldova = input.phoneMoldova;
   const viber = input.viberUrl;

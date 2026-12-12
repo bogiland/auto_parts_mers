@@ -39,6 +39,7 @@ try {
   await client.query(readFileSync(path.join("db", "p24-marketplace.sql"), "utf8"));
   // П25: складской код детали и номер машины на площадке; старым деталям код по шаблону.
   await client.query(readFileSync(path.join("db", "p25-stock-code.sql"), "utf8"));
+  await client.query(readFileSync(path.join("db", "p31-brand-hidden.sql"), "utf8"));
   // П19: адреса деталей из названия и OEM; старые — в историю для 301.
   const { reslugProducts } = await import("./seo-slugs.mjs");
   await reslugProducts(client);
